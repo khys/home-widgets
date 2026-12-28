@@ -103,6 +103,14 @@ public final class LogicTest {
         check("landscape size pairing",
                 size[0] + "x" + size[1], "340x100");
 
+        // ---- calendar day-tap target ----
+        check("day tap with Lifebear opens Lifebear",
+                Logic.calendarOpenTarget(true),
+                Logic.CALENDAR_OPEN_LIFEBEAR);
+        check("day tap without Lifebear is generic",
+                Logic.calendarOpenTarget(false),
+                Logic.CALENDAR_OPEN_GENERIC);
+
         // ---- calendar maths: 2026-12-28 is a Monday ----
         long day = Logic.calendarEpochDay(2026, 12, 28);
         int[] civil = Logic.calendarCivil(day);

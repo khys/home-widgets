@@ -190,7 +190,7 @@ def preview_main():
         [x * S, y * S, (x + w) * S, (y + card_h) * S],
         11 * S, outline=BORDER, width=S)
     y += card_h + 16
-    ver = "ホームウィジェット v0.1"
+    ver = "ホームウィジェット v0.2"
     tw = d.textlength(ver, font=font(12)) / S
     d.text(((320 - tw) / 2 * S, y * S), ver, font=font(12),
            fill=MUTED)

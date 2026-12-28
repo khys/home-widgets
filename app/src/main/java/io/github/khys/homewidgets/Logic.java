@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
 public final class Logic {
     private Logic() {}
 
-    public static final String APP_VERSION = "0.1";
+    public static final String APP_VERSION = "0.2";
 
     /** Top-bar height shared by every screen. */
     public static final int BAR_HEIGHT_DP = 48;
@@ -405,6 +405,29 @@ public final class Logic {
         return new int[] {
                 Math.max(1, Math.round(width * scale)),
                 Math.max(1, Math.round(height * scale))};
+    }
+
+    // ---- calendar day-tap target ----
+    // Lifebear does not handle the generic dated calendar
+    // intent, so it never appears in the app chooser; when
+    // it is installed the day tap addresses the dated
+    // intent to it directly. Without it, the generic dated
+    // intent (then a plain calendar-category launch) is
+    // used, so devices without Lifebear keep working.
+
+    /** Day tap opens Lifebear at the tapped day. */
+    public static final String CALENDAR_OPEN_LIFEBEAR =
+            "lifebear";
+    /** Day tap uses the generic dated calendar intent. */
+    public static final String CALENDAR_OPEN_GENERIC =
+            "generic";
+
+    /** Which app a calendar day tap opens, given whether
+     *  Lifebear is installed on the device. */
+    public static String calendarOpenTarget(
+            boolean lifebearInstalled) {
+        return lifebearInstalled ? CALENDAR_OPEN_LIFEBEAR
+                : CALENDAR_OPEN_GENERIC;
     }
 
     // ---- calendar month widget ----

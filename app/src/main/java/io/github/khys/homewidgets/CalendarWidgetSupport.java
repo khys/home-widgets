@@ -33,8 +33,10 @@ import java.util.List;
  * the left end of the weekday bar returns to the current
  * week when tapped, the arrows at its right end page by
  * one week (never before the current week), and a day
- * tap opens that day in the device's default calendar
- * app (dated calendar intent, plain launch as fallback).
+ * tap opens that day in Lifebear when it is installed
+ * (dated intent addressed to it, plain launch as
+ * fallback), otherwise in the device's default calendar
+ * app via the generic dated intent.
  *
  * Events come from CalendarContract.Instances over the
  * visible range (recurrences expanded by the provider),
@@ -74,6 +76,13 @@ final class CalendarWidgetSupport {
     static final String KIND_TODAY = "today";
     static final String KIND_DAY = "day";
     static final String KIND_PERMISSION = "permission";
+
+    /** Lifebear: when installed, day taps open it (it does
+     *  not handle the generic dated intent, so it never
+     *  shows in the app chooser). Declared in the
+     *  manifest's <queries> for package visibility. */
+    private static final String LIFEBEAR_PACKAGE =
+            "jp.co.lifebear";
 
     private static final String[] WEEKDAY_LABELS =
             {"月", "火", "水", "木", "金", "土", "日"};
@@ -555,14 +564,38 @@ final class CalendarWidgetSupport {
         }
     }
 
-    /** Open the tapped day in the default calendar app:
-     *  dated calendar intent first (the user's chosen
-     *  calendar app handles it), plain category launch
-     *  as the fallback, toast when no calendar app
-     *  exists. */
+    /** Open the tapped day. Lifebear installed: dated
+     *  intent addressed to it, then its plain launch.
+     *  Otherwise (or if both fail): generic dated intent,
+     *  plain calendar-category launch, toast when no
+     *  calendar app exists. */
     private static void openDay(Context ctx, long epochDay) {
         long millis = localMidnightMillis(epochDay)
                 + 12L * 3600000L;
+        Intent lifebearLaunch = ctx.getPackageManager()
+                .getLaunchIntentForPackage(LIFEBEAR_PACKAGE);
+        String target = Logic.calendarOpenTarget(
+                lifebearLaunch != null);
+        if (Logic.CALENDAR_OPEN_LIFEBEAR.equals(target)) {
+            Intent dated = new Intent(Intent.ACTION_VIEW,
+                    Uri.parse("content://com.android.calendar"
+                            + "/time/" + millis));
+            dated.setPackage(LIFEBEAR_PACKAGE);
+            dated.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            if (launchQuiet(ctx, dated)) {
+                WidgetLog.log(ctx, "widget",
+                        "calendar open day ok via=widget");
+                return;
+            }
+            lifebearLaunch.addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK);
+            if (launchQuiet(ctx, lifebearLaunch)) {
+                WidgetLog.log(ctx, "widget",
+                        "calendar open day fallback"
+                                + " via=widget");
+                return;
+            }
+        }
         Intent dated = new Intent(Intent.ACTION_VIEW,
                 Uri.parse("content://com.android.calendar"
                         + "/time/" + millis));

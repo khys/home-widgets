@@ -43,8 +43,9 @@ fi
 echo "manifest components fully qualified"
 
 # Porting leftover guard: no references to the apps this
-# code was ported from.
-if grep -rniE 'devtools|lifebear|jp\.muse|price-checker|benefit-checker' app/src; then
+# code was ported from. (Lifebear is named on purpose:
+# the calendar day tap addresses it when installed.)
+if grep -rniE 'devtools|jp\.muse|price-checker|benefit-checker' app/src; then
   echo "PORTING LEFTOVER FOUND (see above)" >&2
   exit 1
 fi
