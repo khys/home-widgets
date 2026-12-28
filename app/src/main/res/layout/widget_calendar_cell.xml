@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One day cell of the calendar month widget :
+     date number (white circle on today, set per update),
+     up to five chip/bar bitmaps (lanes beyond the
+     height-derived count are gone; empty lanes within
+     the count stay invisible so rows keep one height),
+     overflow mark. Chip
+     bitmaps are drawn by CalendarWidgetSupport so
+     the calendar colour and bar corner continuity are
+     exact. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_cal_cell_root"
+    android:layout_width="0dp"
+    android:layout_height="match_parent"
+    android:layout_weight="1"
+    android:orientation="vertical"
+    android:paddingTop="1dp"
+    android:background="@drawable/widget_tile_bg">
+
+    <TextView
+        android:id="@+id/widget_cal_date"
+        android:layout_width="wrap_content"
+        android:minWidth="17dp"
+        android:layout_height="17dp"
+        android:paddingStart="3dp"
+        android:paddingEnd="3dp"
+        android:layout_gravity="center_horizontal"
+        android:gravity="center"
+        android:maxLines="1"
+        android:textColor="#F8FAFC"
+        android:textSize="11sp" />
+
+    <ImageView
+        android:id="@+id/widget_cal_chip1"
+        android:layout_width="match_parent"
+        android:layout_height="11dp"
+        android:layout_marginTop="1dp"
+        android:scaleType="fitXY"
+        android:contentDescription="@null"
+        android:visibility="invisible" />
+
+    <ImageView
+        android:id="@+id/widget_cal_chip2"
+        android:layout_width="match_parent"
+        android:layout_height="11dp"
+        android:layout_marginTop="1dp"
+        android:scaleType="fitXY"
+        android:contentDescription="@null"
+        android:visibility="invisible" />
+
+    <ImageView
+        android:id="@+id/widget_cal_chip3"
+        android:layout_width="match_parent"
+        android:layout_height="11dp"
+        android:layout_marginTop="1dp"
+        android:scaleType="fitXY"
+        android:contentDescription="@null"
+        android:visibility="gone" />
+
+    <ImageView
+        android:id="@+id/widget_cal_chip4"
+        android:layout_width="match_parent"
+        android:layout_height="11dp"
+        android:layout_marginTop="1dp"
+        android:scaleType="fitXY"
+        android:contentDescription="@null"
+        android:visibility="gone" />
+
+    <ImageView
+        android:id="@+id/widget_cal_chip5"
+        android:layout_width="match_parent"
+        android:layout_height="11dp"
+        android:layout_marginTop="1dp"
+        android:scaleType="fitXY"
+        android:contentDescription="@null"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/widget_cal_overflow"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:maxLines="1"
+        android:text="…"
+        android:textColor="#AEB7C2"
+        android:textSize="8sp"
+        android:visibility="invisible" />
+</LinearLayout>

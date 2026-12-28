@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- versionCode 1 / versionName 0.1 — keep in sync with app/build.gradle -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Diagnostic report sending. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Calendar widget reads the device calendars;
+         requested at runtime from the top screen or the
+         widget's permission prompt. Event titles are only
+         drawn on the widget, never sent anywhere. -->
+    <uses-permission
+        android:name="android.permission.READ_CALENDAR" />
+
+    <!-- Package visibility: the shortcut widget's tile
+         icons / launches and the configure screen's app
+         list need to see launcher-visible apps. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category
+                android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category
+                android:name="android.intent.category.APP_CALENDAR" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category
+                android:name="android.intent.category.APP_BROWSER" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category
+                android:name="android.intent.category.APP_MAPS" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category
+                android:name="android.intent.category.APP_EMAIL" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category
+                android:name="android.intent.category.APP_MESSAGING" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category
+                android:name="android.intent.category.APP_GALLERY" />
+        </intent>
+        <!-- Day tap: dated calendar intent. -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="content"
+                android:host="com.android.calendar" />
+        </intent>
+    </queries>
+
+    <application
+        android:name="io.github.khys.homewidgets.HomeWidgetsApp"
+        android:label="@string/app_name"
+        android:theme="@style/AppTheme"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:allowBackup="false"
+        android:usesCleartextTraffic="false">
+        <activity
+            android:name="io.github.khys.homewidgets.MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|keyboardHidden">
+            <intent-filter>
+                <action
+                    android:name="android.intent.action.MAIN" />
+                <category
+                    android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Calendar widget: exported provider/configure
+             for the launcher/system; taps go to a separate
+             non-exported receiver so only this app's own
+             PendingIntents can trigger them. -->
+        <receiver
+            android:name="io.github.khys.homewidgets.CalendarWidgetProvider"
+            android:exported="true"
+            android:label="@string/calendar_widget_label">
+            <intent-filter>
+                <action
+                    android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/calendar_widget_info" />
+        </receiver>
+        <receiver
+            android:name="io.github.khys.homewidgets.CalendarWidgetClickReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action
+                    android:name="io.github.khys.homewidgets.action.CALENDAR_WIDGET_CLICK" />
+            </intent-filter>
+        </receiver>
+        <activity
+            android:name="io.github.khys.homewidgets.CalendarWidgetConfigureActivity"
+            android:exported="true"
+            android:label="カレンダーウィジェット設定"
+            android:theme="@style/AppTheme">
+            <intent-filter>
+                <action
+                    android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <!-- App-shortcut widget: same pattern. -->
+        <receiver
+            android:name="io.github.khys.homewidgets.ShortcutWidgetProvider"
+            android:exported="true"
+            android:label="@string/shortcut_widget_label">
+            <intent-filter>
+                <action
+                    android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/shortcut_widget_info" />
+        </receiver>
+        <receiver
+            android:name="io.github.khys.homewidgets.ShortcutWidgetClickReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action
+                    android:name="io.github.khys.homewidgets.action.SHORTCUT_CLICK" />
+            </intent-filter>
+        </receiver>
+        <activity
+            android:name="io.github.khys.homewidgets.ShortcutWidgetConfigureActivity"
+            android:exported="true"
+            android:label="アプリショートカット設定"
+            android:theme="@style/AppTheme">
+            <intent-filter>
+                <action
+                    android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

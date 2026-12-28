@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ホームウィジェット</string>
+    <string name="calendar_widget_label">カレンダー（月表示）</string>
+    <string name="calendar_widget_description">今週から先の予定を月曜始まり・週番号・予定チップと複数日バーで表示。表示週数は配置時に選べます。週送りと、日タップでカレンダーアプリのその日を開きます。</string>
+    <string name="shortcut_widget_label">アプリショートカット</string>
+    <string name="shortcut_widget_description">よく使うアプリをタイルで並べてタップで起動。表示するアプリと個数は配置時に選べます。</string>
+</resources>

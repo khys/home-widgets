@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Week-number cell down the left edge of the calendar
+     month widget , also the weekday row's corner
+     spacer. Fixed narrow width; day cells share the rest. -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_cal_weeknum"
+    android:layout_width="16dp"
+    android:layout_height="match_parent"
+    android:gravity="center"
+    android:maxLines="1"
+    android:textColor="#7C8694"
+    android:textSize="9sp" />

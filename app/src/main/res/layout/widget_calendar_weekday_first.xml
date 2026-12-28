@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Monday header label of the calendar widget:
+     right-aligned in its cell so the compact month
+     label overlaid at the weekday bar's left end does
+     not collide with it. -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_cal_weekday"
+    android:layout_width="0dp"
+    android:layout_height="wrap_content"
+    android:layout_weight="1"
+    android:gravity="center_vertical|end"
+    android:paddingEnd="4dp"
+    android:maxLines="1"
+    android:textColor="#AEB7C2"
+    android:textSize="10sp" />

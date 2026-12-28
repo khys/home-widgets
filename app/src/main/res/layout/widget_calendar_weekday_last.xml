@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sunday header label of the calendar widget:
+     left-aligned in its cell so the paging arrows
+     overlaid at the weekday bar's right end do not
+     collide with it. -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_cal_weekday"
+    android:layout_width="0dp"
+    android:layout_height="wrap_content"
+    android:layout_weight="1"
+    android:gravity="center_vertical|start"
+    android:paddingStart="4dp"
+    android:maxLines="1"
+    android:textColor="#AEB7C2"
+    android:textSize="10sp" />

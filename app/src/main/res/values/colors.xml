@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Charcoal field of the launcher icon, matching the
+         widget background. -->
+    <color name="ic_launcher_background">#191C22</color>
+</resources>

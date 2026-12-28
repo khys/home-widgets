@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Empty grid cell padding a short last row , so buttons keep their column width.
+     A TextView because plain View is not a RemoteViews
+     class. Height matches the buttons . -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="0dp"
+    android:layout_height="match_parent"
+    android:layout_weight="1"
+    android:layout_margin="3dp" />

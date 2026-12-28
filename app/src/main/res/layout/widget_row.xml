@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One row of widget buttons .
+     Buttons carry layout_weight, so a row's cells share the
+     width evenly; short last rows are padded with spacers.
+     the row itself carries layout_weight in the
+     vertical widget_rows, so rows share the widget height
+     evenly and every button ends up the same height. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_row"
+    android:layout_width="match_parent"
+    android:layout_height="0dp"
+    android:layout_weight="1"
+    android:orientation="horizontal" />

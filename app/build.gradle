@@ -1,0 +1,43 @@
+plugins { id "com.android.application" }
+
+// Release signing is opt-in via environment variables so that local and
+// pull-request builds work without the key. The key password is the
+// same as the store password for the unified signing key.
+def keystorePath = System.getenv("KEYSTORE_PATH") ?: System.getenv("MUSE_KEYSTORE_PATH")
+def keystorePassword = System.getenv("KEYSTORE_PASSWORD") ?: System.getenv("MUSE_KEYSTORE_PASSWORD")
+def signingKeyAlias = System.getenv("KEY_ALIAS") ?: System.getenv("MUSE_KEY_ALIAS")
+def hasReleaseKey = keystorePath && keystorePassword && signingKeyAlias
+
+android {
+    namespace "io.github.khys.homewidgets"
+    compileSdk 36
+    defaultConfig {
+        applicationId "io.github.khys.homewidgets"
+        minSdk 26
+        targetSdk 36
+        versionCode 1
+        versionName "0.1"
+    }
+    signingConfigs {
+        release {
+            if (hasReleaseKey) {
+                storeFile file(keystorePath)
+                storePassword keystorePassword
+                keyAlias signingKeyAlias
+                keyPassword keystorePassword
+            }
+        }
+    }
+    buildTypes {
+        release {
+            if (hasReleaseKey) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+    buildFeatures { buildConfig true }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
