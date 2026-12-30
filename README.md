@@ -18,10 +18,16 @@
 
 ## 開発
 
-ネイティブAndroidアプリ（Java、minSdk 26 / targetSdk 36）です。
+ネイティブAndroidアプリ（minSdk 26 / targetSdk 36）です。画面（トップ画面と
+ウィジェット設定2画面）は Jetpack Compose（Kotlin、v0.3 で移行。影なしフラットの
+共通部品は FlatTheme.kt、影付き部品の混入は tests/check-flat-buttons.sh が止めます）。
+ロジックとウィジェット描画（RemoteViews）は Java のままです。Glance は未導入です。
+
+ビルド本線は GitHub Actions（push でテスト＋デバッグAPK、workflow_dispatch / v* タグで
+統一鍵署名AAB）と手元のビルド機です。手組みビルドは使いません。
 
 ```bash
-bash tests/run-tests.sh          # JVMテストとソースチェック
+bash tests/run-tests.sh          # JVMテスト・影チェック・ソースチェック
 python3 tools/make-icons.py      # アイコン再生成
 python3 tools/make-previews.py   # レイアウトプレビュー生成
 ./gradlew :app:assembleDebug     # デバッグビルド

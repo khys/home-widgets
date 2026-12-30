@@ -375,13 +375,17 @@ final class ShortcutWidgetSupport {
                 tile.label);
         view.setContentDescription(R.id.widget_tile_root,
                 tile.label);
+        // Only @RemotableViewMethod methods may be called
+        // through RemoteViews.setInt: ImageView.setMaxWidth
+        // / setMaxHeight qualify, View.setMinimumWidth /
+        // setMinimumHeight do not (the launcher then fails
+        // the whole widget with "can't use method with
+        // RemoteViews"). The icon's minimum size lives in
+        // the tile layout as android:minWidth/minHeight.
+        // tests/check-remoteviews-methods.py guards this.
         view.setInt(R.id.widget_tile_icon, "setMaxWidth",
                 iconPx);
         view.setInt(R.id.widget_tile_icon, "setMaxHeight",
-                iconPx);
-        view.setInt(R.id.widget_tile_icon, "setMinimumWidth",
-                iconPx);
-        view.setInt(R.id.widget_tile_icon, "setMinimumHeight",
                 iconPx);
         Bitmap icon = tileIconBitmap(ctx, tile.pkg,
                 Logic.widgetAppIconBitmapEdgePx(30,

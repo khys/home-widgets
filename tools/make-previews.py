@@ -87,7 +87,7 @@ def card(draw, x, y, w, h):
 def button(draw, x, y, w, label, primary=True):
     draw.rounded_rectangle(
         [x * S, y * S, (x + w) * S, (y + 48) * S],
-        11 * S, fill=INK if primary else CARD,
+        9 * S, fill=INK if primary else CARD,
         outline=INK if primary else BORDER, width=S)
     fnt = font(15)
     tw = draw.textlength(label, font=fnt) / S
@@ -109,7 +109,7 @@ def screen_canvas(title, body_height_dp):
     d.rectangle([0, 0, w * S, status * S], fill=BG)
     d.text((8 * S, 5 * S), "12:24", font=font(11),
            fill=INK)
-    # App bar below the status bar (Ui.applyInsets).
+    # App bar below the status bar (FlatTitleBar statusBarsPadding).
     bar_y = status
     assert bar_y >= status
     d.rectangle([0, bar_y * S, w * S, (bar_y + 48) * S],
@@ -124,20 +124,20 @@ def screen_canvas(title, body_height_dp):
 
 def preview_main():
     img, d, y = screen_canvas("ホームウィジェット", 880)
-    x, w = 16, 320 - 32
+    x, w = 14, 320 - 28
     y += 6
     # Widgets card
     start = y
     y += 10
-    inner_x, inner_w = x + 12, w - 24
-    cy = y + 12
-    cy += text_block(d, inner_x, cy, "ウィジェット", 16,
+    inner_x, inner_w = x + 16, w - 32
+    cy = y + 14
+    cy += text_block(d, inner_x, cy, "ウィジェット", 17,
                      INK, inner_w, bold=True) + 4
     cy += text_block(
         d, inner_x, cy,
         "ホーム画面の空きスペースを長押しして"
         "「ウィジェット」から置けます。",
-        13, MUTED, inner_w) + 8
+        12, MUTED, inner_w) + 8
     cy += text_block(
         d, inner_x, cy,
         "・カレンダー（月表示）: 今週から先の予定を、"
@@ -145,15 +145,15 @@ def preview_main():
         "月表示タップで今週へ戻り、日タップで"
         "カレンダーアプリのその日を開きます。表示週数は"
         "置くときに選べます（長押しで変更もできます）。",
-        13, MUTED, inner_w) + 8
+        12, MUTED, inner_w) + 8
     cy += text_block(
         d, inner_x, cy,
         "・アプリショートカット: よく使うアプリをタイルで"
         "並べて、タップで起動します。表示するアプリと"
         "個数は置くときに選べます（長押しで変更も"
         "できます）。",
-        13, MUTED, inner_w)
-    card_h = cy - y + 12
+        12, MUTED, inner_w)
+    card_h = cy - y + 14
     # Redraw card behind text: draw card first next time;
     # here outline only (text already placed).
     d.rounded_rectangle(
@@ -161,36 +161,36 @@ def preview_main():
         11 * S, outline=BORDER, width=S)
     y += card_h + 12
     # Permission card
-    cy = y + 12
+    cy = y + 14
     cy += text_block(d, inner_x, cy, "カレンダーの権限",
-                     16, INK, inner_w, bold=True) + 4
+                     17, INK, inner_w, bold=True) + 4
     cy += text_block(
         d, inner_x, cy,
         "まだ許可されていません。許可するとカレンダー"
         "ウィジェットに予定が表示されます。予定の内容が"
         "このアプリの外へ送られることはありません。",
-        13, MUTED, inner_w) + 10
+        12, MUTED, inner_w) + 10
     cy += button(d, inner_x, cy, inner_w,
                  "カレンダーを許可")
-    card_h = cy - y + 12
+    card_h = cy - y + 14
     d.rounded_rectangle(
         [x * S, y * S, (x + w) * S, (y + card_h) * S],
         11 * S, outline=BORDER, width=S)
     y += card_h + 12
     # Diagnostics card
-    cy = y + 12
-    cy += text_block(d, inner_x, cy, "診断", 16, INK,
+    cy = y + 14
+    cy += text_block(d, inner_x, cy, "診断", 17, INK,
                      inner_w, bold=True) + 4
     cy += text_block(d, inner_x, cy,
-                     "レポートは未送信です", 13, MUTED,
+                     "レポートは未送信です", 12, MUTED,
                      inner_w) + 10
     cy += button(d, inner_x, cy, inner_w, "レポートを送信")
-    card_h = cy - y + 12
+    card_h = cy - y + 14
     d.rounded_rectangle(
         [x * S, y * S, (x + w) * S, (y + card_h) * S],
         11 * S, outline=BORDER, width=S)
     y += card_h + 16
-    ver = "ホームウィジェット v0.2"
+    ver = "ホームウィジェット v0.3"
     tw = d.textlength(ver, font=font(12)) / S
     d.text(((320 - tw) / 2 * S, y * S), ver, font=font(12),
            fill=MUTED)
@@ -201,11 +201,11 @@ def preview_main():
 def preview_calendar_config():
     img, d, y = screen_canvas("カレンダーウィジェット設定",
                               560)
-    x, w = 16, 320 - 32
+    x, w = 14, 320 - 28
     inner_x, inner_w = x + 16, w - 32
     y += 6 + 10
-    cy = y + 16
-    cy += text_block(d, inner_x, cy, "表示する週数", 16,
+    cy = y + 14
+    cy += text_block(d, inner_x, cy, "表示する週数", 17,
                      INK, inner_w, bold=True) + 4
     cy += text_block(
         d, inner_x, cy,
@@ -227,7 +227,7 @@ def preview_calendar_config():
                f"{weeks}週分", font=font(15, bold=sel),
                fill=INK)
         cy += row_h
-    card_h = cy - y + 16
+    card_h = cy - y + 14
     d.rounded_rectangle(
         [x * S, y * S, (x + w) * S, (y + card_h) * S],
         11 * S, outline=BORDER, width=S)
@@ -242,18 +242,18 @@ def preview_calendar_config():
 def preview_shortcut_config():
     img, d, y = screen_canvas("アプリショートカット設定",
                               760)
-    x, w = 16, 320 - 32
-    inner_x, inner_w = x + 12, w - 24
+    x, w = 14, 320 - 28
+    inner_x, inner_w = x + 16, w - 32
     y += 6 + 10
-    cy = y + 12
-    cy += text_block(d, inner_x, cy, "表示する個数", 16,
+    cy = y + 14
+    cy += text_block(d, inner_x, cy, "表示する個数", 17,
                      INK, inner_w, bold=True) + 4
     cy += text_block(
         d, inner_x, cy,
         "ウィジェットに表示するタイルの最大数です。"
         "置いた大きさに収まる分だけ表示され、大きくすると"
         "続きが見えます。",
-        13, MUTED, inner_w) + 10
+        12, MUTED, inner_w) + 10
     button(d, inner_x, cy, 64, "−", primary=False)
     label = "12個"
     tw = d.textlength(label, font=font(17, bold=True)) / S
@@ -263,17 +263,17 @@ def preview_shortcut_config():
     button(d, inner_x + inner_w - 64, cy, 64, "＋",
            primary=False)
     cy += 48
-    card_h = cy - y + 12
+    card_h = cy - y + 14
     d.rounded_rectangle(
         [x * S, y * S, (x + w) * S, (y + card_h) * S],
         11 * S, outline=BORDER, width=S)
     y += card_h + 12
-    cy = y + 12
-    cy += text_block(d, inner_x, cy, "表示するアプリ", 16,
+    cy = y + 14
+    cy += text_block(d, inner_x, cy, "表示するアプリ", 17,
                      INK, inner_w, bold=True) + 4
     cy += text_block(d, inner_x, cy,
                      "12個のアプリを選択中（選んだ順に表示）",
-                     13, MUTED, inner_w)
+                     12, MUTED, inner_w)
     apps = [
         ("カレンダー", True), ("とても長い名前のアプリ"
          "ケーション（ベータ版）", True),
@@ -307,7 +307,7 @@ def preview_shortcut_config():
                    font=font(13, bold=True),
                    fill=(255, 255, 255))
         cy += max(36, len(lines) * 15 * FS) + 12
-    card_h = cy - y + 12
+    card_h = cy - y + 14
     d.rounded_rectangle(
         [x * S, y * S, (x + w) * S, (y + card_h) * S],
         11 * S, outline=BORDER, width=S)

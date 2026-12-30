@@ -10,5 +10,14 @@
         <item name="android:windowBackground">#F7F8FA</item>
         <item name="android:windowSplashScreenBackground">#FFFFFF</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash</item>
+        <!-- Flat buttons: no elevation shadow anywhere, including
+             dialog buttons. Compose screens use FlatTheme. -->
+        <item name="android:buttonStyle">@style/FlatButton</item>
+        <item name="android:buttonBarButtonStyle">@style/FlatButton</item>
+    </style>
+
+    <style name="FlatButton" parent="android:Widget.Material.Button">
+        <item name="android:elevation">0dp</item>
+        <item name="android:stateListAnimator">@null</item>
     </style>
 </resources>

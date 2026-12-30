@@ -351,7 +351,8 @@ final class CalendarWidgetSupport {
         // Wider month-prefixed labels (12/21, 1/1) need a
         // smaller size and wider field than a plain day.
         boolean prefixed = firstCell || civil[2] == 1;
-        cell.setFloat(R.id.widget_cal_date, "setTextSize",
+        cell.setTextViewTextSize(R.id.widget_cal_date,
+                android.util.TypedValue.COMPLEX_UNIT_SP,
                 prefixed ? 9f : 11f);
         if (day == today) {
             cell.setInt(R.id.widget_cal_date,
