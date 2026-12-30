@@ -1,6 +1,5 @@
 package io.github.khys.homewidgets;
 
-import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.content.ComponentName;
 import android.content.Context;
@@ -15,9 +14,6 @@ import android.graphics.PorterDuff;
 import android.graphics.PorterDuffXfermode;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
-import android.net.Uri;
-import android.view.View;
-import android.widget.RemoteViews;
 import android.widget.Toast;
 
 import java.util.ArrayList;
@@ -41,16 +37,14 @@ import java.util.List;
  * launcher app.
  *
  * Tiles whose app has been uninstalled are skipped at
- * render time. Clicks come back as broadcasts to the
- * non-exported ShortcutWidgetClickReceiver. The log
- * records outcomes only, never which app a tile launches.
+ * render time. Rendering itself is Glance
+ * (ShortcutGlanceWidget.kt); this class keeps
+ * config storage, tile resolution, icons and click
+ * handling. The log records outcomes only, never which
+ * app a tile launches.
  */
 final class ShortcutWidgetSupport {
     private ShortcutWidgetSupport() {}
-
-    static final String ACTION_CLICK =
-            "io.github.khys.homewidgets.action.SHORTCUT_CLICK";
-    static final String EXTRA_PACKAGE = "tilePackage";
 
     static SharedPreferences prefs(Context ctx) {
         return ctx.getSharedPreferences("homewidgets",
@@ -171,45 +165,14 @@ final class ShortcutWidgetSupport {
     // ---- rendering ----
 
     static void updateAll(Context ctx) {
-        try {
-            AppWidgetManager manager =
-                    AppWidgetManager.getInstance(ctx);
-            int[] ids = manager.getAppWidgetIds(
-                    new ComponentName(ctx,
-                            ShortcutWidgetProvider.class));
-            for (int id : ids) updateWidget(ctx, manager, id);
-        } catch (RuntimeException e) {
-            WidgetLog.log(ctx, "widget",
-                    "shortcut updateAll failed "
-                            + e.getClass().getSimpleName());
-        }
-    }
-
-    static void updateWidget(Context ctx,
-            AppWidgetManager manager, int appWidgetId) {
-        try {
-            manager.updateAppWidget(appWidgetId,
-                    buildRemoteViews(ctx, manager,
-                            appWidgetId));
-        } catch (RuntimeException e) {
-            WidgetLog.log(ctx, "widget",
-                    "shortcut update id=" + appWidgetId
-                            + " failed "
-                            + e.getClass().getSimpleName());
-            // Render-failure fallback: a simple tappable
-            // label instead of a launcher load error.
-            try {
-                manager.updateAppWidget(appWidgetId,
-                        fallbackRemoteViews(ctx, appWidgetId));
-            } catch (RuntimeException ignored) {
-            }
-        }
+        // Glance: 再描画は ShortcutGlanceWidget 側。
+        ShortcutGlanceWidgetKt.updateShortcutWidgetsAsync(ctx);
     }
 
     /** One resolved tile: package, label, icon bitmap. */
-    private static final class Tile {
-        final String pkg;
-        final String label;
+    static final class Tile {
+        public final String pkg;
+        public final String label;
         Tile(String pkg, String label) {
             this.pkg = pkg;
             this.label = label;
@@ -219,7 +182,7 @@ final class ShortcutWidgetSupport {
     /** Configured tiles resolved against installed apps:
      *  a tile whose app is gone (or has no launcher entry)
      *  is skipped, the rest keep config order. */
-    private static List<Tile> resolveTiles(Context ctx,
+    static List<Tile> resolveTiles(Context ctx,
             Logic.ShortcutConfig config) {
         List<Tile> out = new ArrayList<>();
         PackageManager pm = ctx.getPackageManager();
@@ -238,170 +201,6 @@ final class ShortcutWidgetSupport {
             }
         }
         return out;
-    }
-
-    static RemoteViews buildRemoteViews(Context ctx,
-            AppWidgetManager manager, int appWidgetId) {
-        Logic.ShortcutConfig config =
-                loadConfig(ctx, appWidgetId);
-        List<Tile> tiles = resolveTiles(ctx, config);
-        boolean landscape = ctx.getResources()
-                .getConfiguration().orientation
-                == android.content.res.Configuration
-                        .ORIENTATION_LANDSCAPE;
-        int[] sizeDp = Logic.widgetSizeDp(landscape,
-                widgetOptionDp(manager, appWidgetId,
-                        AppWidgetManager
-                                .OPTION_APPWIDGET_MIN_WIDTH),
-                widgetOptionDp(manager, appWidgetId,
-                        AppWidgetManager
-                                .OPTION_APPWIDGET_MAX_WIDTH),
-                widgetOptionDp(manager, appWidgetId,
-                        AppWidgetManager
-                                .OPTION_APPWIDGET_MIN_HEIGHT),
-                widgetOptionDp(manager, appWidgetId,
-                        AppWidgetManager
-                                .OPTION_APPWIDGET_MAX_HEIGHT));
-        int widthDp = sizeDp[0];
-        int heightDp = sizeDp[1];
-        int[] layout = Logic.shortcutLayout(widthDp,
-                heightDp, config.tileCount, tiles.size());
-        int columns = layout[0];
-        int shown = layout[1];
-        if (shown == 0) {
-            RemoteViews root = new RemoteViews(
-                    ctx.getPackageName(),
-                    R.layout.widget_shortcut);
-            root.setViewVisibility(R.id.widget_empty,
-                    View.VISIBLE);
-            root.setViewVisibility(R.id.widget_tiles,
-                    View.GONE);
-            root.setOnClickPendingIntent(R.id.widget_empty,
-                    openAppPendingIntent(ctx, appWidgetId));
-            return root;
-        }
-        int rows = (shown + columns - 1) / columns;
-        int rowHeight = Logic.shortcutRowHeightDp(widthDp,
-                heightDp, columns, rows);
-        boolean capped = rowHeight > 0;
-        int rowLayout = capped
-                ? R.layout.widget_row_wrap
-                : R.layout.widget_row;
-        RemoteViews root = new RemoteViews(
-                ctx.getPackageName(),
-                capped ? R.layout.widget_shortcut_capped
-                        : R.layout.widget_shortcut);
-        if (!capped) {
-            root.setViewVisibility(R.id.widget_empty,
-                    View.GONE);
-        }
-        root.setViewVisibility(R.id.widget_tiles,
-                View.VISIBLE);
-        root.removeAllViews(R.id.widget_tiles);
-        float density = ctx.getResources()
-                .getDisplayMetrics().density;
-        int iconPx = Math.round(30 * density);
-        int clickIndex = 0;
-        for (int rowStart = 0; rowStart < shown;
-                rowStart += columns) {
-            RemoteViews row = new RemoteViews(
-                    ctx.getPackageName(), rowLayout);
-            for (int cell = 0; cell < columns; cell++) {
-                int i = rowStart + cell;
-                if (i < shown) {
-                    row.addView(R.id.widget_row,
-                            tileViews(ctx, appWidgetId,
-                                    clickIndex++,
-                                    tiles.get(i), iconPx,
-                                    capped ? rowHeight : 0));
-                } else {
-                    row.addView(R.id.widget_row,
-                            new RemoteViews(
-                                    ctx.getPackageName(),
-                                    R.layout
-                                            .widget_spacer));
-                }
-            }
-            root.addView(R.id.widget_tiles, row);
-        }
-        return root;
-    }
-
-    /** Simple tappable label shown when rendering fails. */
-    static RemoteViews fallbackRemoteViews(Context ctx,
-            int appWidgetId) {
-        RemoteViews root = new RemoteViews(
-                ctx.getPackageName(),
-                R.layout.widget_shortcut);
-        root.setViewVisibility(R.id.widget_empty,
-                View.VISIBLE);
-        root.setTextViewText(R.id.widget_empty,
-                "ホームウィジェット（タップで開く）");
-        root.setViewVisibility(R.id.widget_tiles, View.GONE);
-        root.setOnClickPendingIntent(R.id.widget_empty,
-                openAppPendingIntent(ctx, appWidgetId));
-        return root;
-    }
-
-    private static PendingIntent openAppPendingIntent(
-            Context ctx, int appWidgetId) {
-        Intent intent = new Intent(ctx, MainActivity.class)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
-                        | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        return PendingIntent.getActivity(ctx,
-                appWidgetId * 100 + 99, intent,
-                PendingIntent.FLAG_UPDATE_CURRENT
-                        | PendingIntent.FLAG_IMMUTABLE);
-    }
-
-    /** rowHeightDp > 0 caps the tile at that row height
-     *  (tall layout; 3dp margins top and bottom are part
-     *  of the row). setViewLayoutHeight needs API 31;
-     *  below that the capped layout still wraps the tile
-     *  at its content height instead of stretching. */
-    private static RemoteViews tileViews(Context ctx,
-            int appWidgetId, int index, Tile tile,
-            int iconPx, int rowHeightDp) {
-        RemoteViews view = new RemoteViews(
-                ctx.getPackageName(),
-                R.layout.widget_shortcut_tile);
-        if (rowHeightDp > 0
-                && android.os.Build.VERSION.SDK_INT >= 31) {
-            view.setViewLayoutHeight(R.id.widget_tile_root,
-                    rowHeightDp - 6,
-                    android.util.TypedValue.COMPLEX_UNIT_DIP);
-        }
-        view.setTextViewText(R.id.widget_tile_label,
-                tile.label);
-        view.setContentDescription(R.id.widget_tile_root,
-                tile.label);
-        // Only @RemotableViewMethod methods may be called
-        // through RemoteViews.setInt: ImageView.setMaxWidth
-        // / setMaxHeight qualify, View.setMinimumWidth /
-        // setMinimumHeight do not (the launcher then fails
-        // the whole widget with "can't use method with
-        // RemoteViews"). The icon's minimum size lives in
-        // the tile layout as android:minWidth/minHeight.
-        // tests/check-remoteviews-methods.py guards this.
-        view.setInt(R.id.widget_tile_icon, "setMaxWidth",
-                iconPx);
-        view.setInt(R.id.widget_tile_icon, "setMaxHeight",
-                iconPx);
-        Bitmap icon = tileIconBitmap(ctx, tile.pkg,
-                Logic.widgetAppIconBitmapEdgePx(30,
-                        ctx.getResources().getDisplayMetrics()
-                                .density));
-        if (icon != null) {
-            view.setImageViewBitmap(R.id.widget_tile_icon,
-                    icon);
-        } else {
-            view.setImageViewResource(R.id.widget_tile_icon,
-                    R.mipmap.ic_launcher);
-        }
-        view.setOnClickPendingIntent(R.id.widget_tile_root,
-                clickPendingIntent(ctx, appWidgetId, index,
-                        tile.pkg));
-        return view;
     }
 
     /** Icon bitmap for a tile app: its own launcher icon
@@ -487,38 +286,4 @@ final class ShortcutWidgetSupport {
         }
     }
 
-    /** Tap PendingIntent for one tile. Distinct data per
-     *  cell: PendingIntent equality ignores extras, so
-     *  without this every tile would share the first
-     *  tile's intent. */
-    private static PendingIntent clickPendingIntent(
-            Context ctx, int appWidgetId, int index,
-            String pkg) {
-        Intent click = new Intent(ctx,
-                ShortcutWidgetClickReceiver.class);
-        click.setAction(ACTION_CLICK);
-        click.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,
-                appWidgetId);
-        click.putExtra(EXTRA_PACKAGE, pkg);
-        click.setData(Uri.parse(
-                "homewidgets-widget://shortcut/"
-                        + appWidgetId + "/" + index));
-        return PendingIntent.getBroadcast(ctx,
-                appWidgetId * 100 + index, click,
-                PendingIntent.FLAG_UPDATE_CURRENT
-                        | PendingIntent.FLAG_IMMUTABLE);
-    }
-
-    private static int widgetOptionDp(
-            AppWidgetManager manager, int appWidgetId,
-            String key) {
-        try {
-            android.os.Bundle options =
-                    manager.getAppWidgetOptions(appWidgetId);
-            return options != null ? options.getInt(key, 0)
-                    : 0;
-        } catch (RuntimeException e) {
-            return 0;
-        }
-    }
 }

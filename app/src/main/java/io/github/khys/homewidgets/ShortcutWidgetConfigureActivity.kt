@@ -37,6 +37,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 
 /**
  * アプリショートカット設定画面: 配置時と、ランチャーが対応していれば
@@ -49,8 +51,9 @@ import androidx.compose.ui.unit.sp
  * （保存を押すまで何も書かない）。渡された appWidgetId がこのアプリの
  * ショートカットプロバイダのものか確認してから読み書きする。
  *
- * 画面だけ Jetpack Compose 化（v0.3）。保存・再描画・アイコン取得は
- * 既存 Java のまま。
+ * 画面だけ Jetpack Compose 化（v0.3）。保存・アイコン取得は
+ * 既存 Java のまま。再描画は Glance の update を
+ * 待ってから RESULT_OK を返す（保存→再描画→結果の順序は維持）。
  */
 class ShortcutWidgetConfigureActivity : ComponentActivity() {
 
@@ -217,28 +220,37 @@ class ShortcutWidgetConfigureActivity : ComponentActivity() {
         }
     }
 
+    private var saving = false
+
     private fun save(selected: List<String>, tileCount: Int) {
+        // Glance の再描画は非同期。再描画が終わるまで
+        // 画面を閉じず、保存の二重押しも防ぐ。
+        if (saving) return
+        saving = true
         ShortcutWidgetSupport.saveConfig(
             this, appWidgetId,
             Logic.ShortcutConfig(
                 selected.toTypedArray(), tileCount
             ),
         )
-        ShortcutWidgetSupport.updateWidget(
-            this, AppWidgetManager.getInstance(this), appWidgetId
-        )
-        WidgetLog.log(
-            this, "widget",
-            "configured shortcut id=" + appWidgetId +
-                " tiles=" + selected.size +
-                " count=" + tileCount,
-        )
-        val result = Intent()
-        result.putExtra(
-            AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId
-        )
-        setResult(RESULT_OK, result)
-        finish()
+        lifecycleScope.launch {
+            updateShortcutWidget(
+                this@ShortcutWidgetConfigureActivity,
+                appWidgetId,
+            )
+            WidgetLog.log(
+                this@ShortcutWidgetConfigureActivity, "widget",
+                "configured shortcut id=" + appWidgetId +
+                    " tiles=" + selected.size +
+                    " count=" + tileCount,
+            )
+            val result = Intent()
+            result.putExtra(
+                AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId
+            )
+            setResult(RESULT_OK, result)
+            finish()
+        }
     }
 }
 

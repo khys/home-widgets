@@ -21,7 +21,8 @@
 ネイティブAndroidアプリ（minSdk 26 / targetSdk 36）です。画面（トップ画面と
 ウィジェット設定2画面）は Jetpack Compose（Kotlin、v0.3 で移行。影なしフラットの
 共通部品は FlatTheme.kt、影付き部品の混入は tests/check-flat-buttons.sh が止めます）。
-ロジックとウィジェット描画（RemoteViews）は Java のままです。Glance は未導入です。
+ロジックは Java のままです。ウィジェット描画は、アプリショートカットが
+Jetpack Glance（v0.4 で本採用）、カレンダーが RemoteViews（Java）です。
 
 ビルド本線は GitHub Actions（push でテスト＋デバッグAPK、workflow_dispatch / v* タグで
 統一鍵署名AAB）と手元のビルド機です。手組みビルドは使いません。

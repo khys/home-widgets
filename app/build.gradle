@@ -19,8 +19,8 @@ android {
         applicationId "io.github.khys.homewidgets"
         minSdk 26
         targetSdk 36
-        versionCode 3
-        versionName "0.3"
+        versionCode 4
+        versionName "0.4"
     }
     signingConfigs {
         release {
@@ -61,4 +61,7 @@ dependencies {
     implementation "androidx.compose.ui:ui"
     implementation "androidx.compose.material3:material3"
     implementation "androidx.activity:activity-compose:1.9.3"
+    // Glance（ショートカットウィジェットのみ、v0.4で本採用）。
+    // 画面 Compose と同じ時期の安定版に合わせる。
+    implementation "androidx.glance:glance-appwidget:1.1.1"
 }
