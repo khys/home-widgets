@@ -379,6 +379,91 @@ public final class LogicTest {
                 Logic.shortcutRowHeightDp(170, 150, 2, 2), -1);
         checkTrue("row height tall is capped",
                 Logic.shortcutRowHeightDp(170, 400, 2, 2) > 0);
+
+        // Named layout is unchanged from before v0.9 at
+        // every boundary (width 110/180/250, height
+        // 110/180), and the 4-arg form means names shown.
+        int[][] namedWidths = {
+                {60, 1}, {109, 1}, {110, 2}, {179, 2},
+                {180, 3}, {249, 3}, {250, 4}, {400, 4}};
+        for (int[] c : namedWidths) {
+            check("named columns w=" + c[0],
+                    Logic.shortcutLayout(c[0], 400, 12, 12,
+                            true)[0], c[1]);
+            check("named columns default w=" + c[0],
+                    Logic.shortcutLayout(c[0], 400, 12, 12)[0],
+                    c[1]);
+        }
+        int[][] namedHeights = {
+                {60, 4}, {109, 4}, {110, 8}, {179, 8},
+                {180, 12}, {400, 12}};
+        for (int[] c : namedHeights) {
+            // 340dp wide is 4 columns; shown = 4 * rows.
+            check("named shown h=" + c[0],
+                    Logic.shortcutLayout(340, c[0], 12, 12,
+                            true)[1], c[1]);
+        }
+
+        // Names hidden: 44dp pitch, columns/rows 1-6.
+        // Boundaries at 104/148/192/236/280 on each axis.
+        int[][] packedWidths = {
+                {60, 1}, {103, 1}, {104, 2}, {147, 2},
+                {148, 3}, {191, 3}, {192, 4}, {235, 4},
+                {236, 5}, {279, 5}, {280, 6}, {400, 6}};
+        for (int[] c : packedWidths) {
+            check("packed columns w=" + c[0],
+                    Logic.shortcutLayout(c[0], 400, 12, 12,
+                            false)[0], c[1]);
+        }
+        int[][] packedHeights = {
+                {60, 2}, {103, 2}, {104, 4}, {147, 4},
+                {148, 6}, {191, 6}, {192, 8}, {235, 8},
+                {236, 10}, {279, 10}, {280, 12}, {400, 12}};
+        for (int[] c : packedHeights) {
+            // 104dp wide packs 2 columns; shown = 2 * rows.
+            check("packed shown h=" + c[0],
+                    Logic.shortcutLayout(104, c[0], 12, 12,
+                            false)[1], c[1]);
+        }
+        // Same 170x170 placement: named 2x2=4, packed
+        // 3x3=9 (capped by the chosen count).
+        layout = Logic.shortcutLayout(170, 170, 12, 12, false);
+        check("packed 170 columns", layout[0], 3);
+        check("packed 170 shown", layout[1], 9);
+        layout = Logic.shortcutLayout(170, 170, 6, 6, false);
+        check("packed chosen count caps", layout[1], 6);
+        // One-row strip keeps more tiles when packed.
+        layout = Logic.shortcutLayout(170, 60, 12, 12, false);
+        check("packed strip columns", layout[0], 3);
+        check("packed strip shown", layout[1], 3);
+        layout = Logic.shortcutLayout(0, 0, 6, 6, false);
+        check("packed unknown size cols", layout[0], 2);
+        check("packed unknown size shown", layout[1], 4);
+
+        // Icon size follows the cell when packed.
+        check("named icon fixed",
+                Logic.shortcutIconSizeDp(true, 44, 44), 30);
+        check("packed icon at pitch cell",
+                Logic.shortcutIconSizeDp(false, 44, 44), 30);
+        check("packed icon roomy cell",
+                Logic.shortcutIconSizeDp(false, 80, 80), 40);
+        check("packed icon short cell",
+                Logic.shortcutIconSizeDp(false, 80, 48), 34);
+        check("packed icon tiny cell floor",
+                Logic.shortcutIconSizeDp(false, 30, 30), 24);
+        check("packed icon unknown cell",
+                Logic.shortcutIconSizeDp(false, 0, 0), 40);
+        // Packed row height caps tighter than named.
+        check("packed row height snug is fill",
+                Logic.shortcutRowHeightDp(170, 160, 3, 3,
+                        false), -1);
+        check("packed row height tall capped at pitch+",
+                Logic.shortcutRowHeightDp(170, 400, 3, 3,
+                        false), 51);
+        checkTrue("named row height unchanged tall",
+                Logic.shortcutRowHeightDp(170, 400, 2, 2, true)
+                        == Logic.shortcutRowHeightDp(
+                                170, 400, 2, 2));
         int[] size = Logic.widgetSizeDp(false, 170, 340,
                 100, 260);
         check("portrait size pairing",

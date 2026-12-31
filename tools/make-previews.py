@@ -310,7 +310,8 @@ def preview_shortcut_config(loading=False):
     cy += 16 * FS + 2
     cy += text_block(
         d, inner_x, cy,
-        "オフにするとアイコンだけ表示されます",
+        "オフにするとアイコンだけ表示され、詰めて並ぶので"
+        "小さい配置でも多く表示できます",
         12, MUTED, inner_w - 64)
     cy += 10
     y = card_done(y, cy)
@@ -720,8 +721,10 @@ def draw_shortcut_widget(d, x, y, w_dp, h_dp, tiles,
                              (cy + th) * S], 16 * S,
                             fill=TILE_BG,
                             outline=(58, 64, 74), width=S)
-        # 名前なしはアイコンを大きくして中央に置く。
-        icon = 30 if show_names else 40
+        # 名前なしはセル寸法に合わせてアイコンを
+        # 大きくし、詰めたセルでは収まる大きさに。
+        icon = 30 if show_names else max(
+            24, min(40, min(cell_w, cell_h) - 14))
         icon_dy = -9 if show_names else 0
         if is_web:
             # Globe fallback (favicon not fetched).
@@ -780,20 +783,28 @@ def preview_shortcut_widget():
          "ファイル", "設定"], 4)
     img.save(os.path.join(OUT, "shortcut-widget-worst.png"))
     print("shortcut-widget-worst.png")
-    # 名前なし (アイコンのみ) + 省略名の格子。
+    # 名前なし (アイコンのみ) の詰めた格子:
+    # 170x170 は 3列x3行=9個、340幅は6列、
+    # 170x60 の1行配置は3個。
     img = Image.new("RGB", ((170 + 340 + 24) * S, 280 * S),
                     (240, 240, 240))
     d = ImageDraw.Draw(img)
     draw_shortcut_widget(
         d, 8, 8, 170, 170,
-        ["カレンダー", ("速報", True), "マップ", "メール"],
-        2, show_names=False)
+        ["カレンダー", ("速報", True), "マップ",
+         "メール", "メッセージ", ("天気", True),
+         "時計", "メモ", "音楽"],
+        3, show_names=False)
     draw_shortcut_widget(
-        d, 186, 8, 340, 260,
+        d, 186, 8, 340, 170,
         ["カレンダー", ("速報", True), "マップ",
          "メール", "メッセージ", ("天気", True),
          "時計", "メモ", "音楽", ("時刻表", True),
-         "ファイル", "設定"], 4, show_names=False)
+         "ファイル", "設定"], 6, show_names=False)
+    draw_shortcut_widget(
+        d, 8, 186, 170, 60,
+        ["カレンダー", ("速報", True), "マップ"],
+        3, show_names=False)
     img.save(os.path.join(
         OUT, "shortcut-widget-nonames.png"))
     print("shortcut-widget-nonames.png")

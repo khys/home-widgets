@@ -263,7 +263,9 @@ class ShortcutWidgetConfigureActivity : ComponentActivity() {
                             SwitchRow(
                                 label = "タイルの名前を表示",
                                 note = "オフにするとアイコンだけ" +
-                                    "表示されます",
+                                    "表示され、詰めて並ぶので" +
+                                    "小さい配置でも多く表示" +
+                                    "できます",
                                 checked = showNames,
                                 onCheckedChange = {
                                     showNames = it

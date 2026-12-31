@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
 public final class Logic {
     private Logic() {}
 
-    public static final String APP_VERSION = "0.8";
+    public static final String APP_VERSION = "0.9";
 
     /** Top-bar height shared by every screen. */
     public static final int BAR_HEIGHT_DP = 48;
@@ -942,26 +942,78 @@ public final class Logic {
                 : new int[] {minWidthDp, maxHeightDp};
     }
 
+    /** Cell pitch (dp) when names are hidden: a 30dp icon
+     *  plus the 3dp cell margins and 4dp tile padding on
+     *  each side. Without the label row and the name-width
+     *  constraint, tiles pack at this pitch, so the same
+     *  placement shows more tiles and a smaller placement
+     *  keeps its count. Columns/rows cap at 6: the tile
+     *  count itself caps at 12, so 6 across (two rows of
+     *  six in a wide strip) or 6 down (two columns of six
+     *  in a tall strip) covers every chosen count. */
+    public static final int SHORTCUT_CELL_PITCH_NONAMES_DP = 44;
+    public static final int SHORTCUT_CELLS_MAX_NONAMES = 6;
+
     /** Shortcut grid for a cell size: returns
-     *  {columns, tilesShown}. Columns follow the width
-     *  (1-4 cells), rows follow the height (1-3); the
-     *  chosen tile count and the resolved tile count cap
-     *  what renders. Unknown size (options not reported
-     *  yet) assumes the default 2x2 placement. */
+     *  {columns, tilesShown}. With names shown, columns
+     *  follow the width (1-4 cells) and rows the height
+     *  (1-3), exactly as before v0.9. With names hidden,
+     *  both follow the tighter icon-only pitch (1-6
+     *  each). The chosen tile count and the resolved tile
+     *  count cap what renders. Unknown size (options not
+     *  reported yet) assumes the default 2x2 placement. */
     public static int[] shortcutLayout(int widthDp,
             int heightDp, int tileCount, int tilesAvailable) {
-        int widthCells = widthDp <= 0 ? 2
-                : widthDp < 110 ? 1
-                : widthDp < 180 ? 2
-                : widthDp < 250 ? 3 : 4;
-        int heightCells = heightDp <= 0 ? 2
-                : heightDp < 110 ? 1
-                : heightDp < 180 ? 2 : 3;
+        return shortcutLayout(widthDp, heightDp, tileCount,
+                tilesAvailable, true);
+    }
+
+    public static int[] shortcutLayout(int widthDp,
+            int heightDp, int tileCount, int tilesAvailable,
+            boolean showNames) {
+        int widthCells;
+        int heightCells;
+        if (showNames) {
+            widthCells = widthDp <= 0 ? 2
+                    : widthDp < 110 ? 1
+                    : widthDp < 180 ? 2
+                    : widthDp < 250 ? 3 : 4;
+            heightCells = heightDp <= 0 ? 2
+                    : heightDp < 110 ? 1
+                    : heightDp < 180 ? 2 : 3;
+        } else {
+            widthCells = nonamesCells(widthDp);
+            heightCells = nonamesCells(heightDp);
+        }
         int columns = widthCells;
         int wanted = Math.min(normalizeTileCount(tileCount),
                 Math.max(0, tilesAvailable));
         int shown = Math.min(wanted, columns * heightCells);
         return new int[] {columns, shown};
+    }
+
+    /** Icon-only cells that fit one axis: root padding is
+     *  8dp on each side, then one cell per pitch. */
+    private static int nonamesCells(int sizeDp) {
+        if (sizeDp <= 0) return 2;
+        int cells = (sizeDp - 16)
+                / SHORTCUT_CELL_PITCH_NONAMES_DP;
+        return Math.max(1,
+                Math.min(SHORTCUT_CELLS_MAX_NONAMES, cells));
+    }
+
+    /** Tile icon size (dp) for a cell: named tiles keep
+     *  the 30dp icon; icon-only tiles grow to 40dp when
+     *  the cell allows and shrink to fit the tighter
+     *  packed cells (cell minus margins and padding),
+     *  never below 24dp. Unknown cell size assumes the
+     *  roomy default. */
+    public static int shortcutIconSizeDp(boolean showNames,
+            int cellWidthDp, int cellHeightDp) {
+        if (showNames) return 30;
+        if (cellWidthDp <= 0 || cellHeightDp <= 0) return 40;
+        int fit = Math.min(cellWidthDp, cellHeightDp) - 14;
+        return Math.max(24, Math.min(40, fit));
     }
 
     /** Tallest a tile row may grow (margins included):
@@ -977,12 +1029,34 @@ public final class Logic {
      *  top and bottom, cell margins 3dp. */
     public static int shortcutRowHeightDp(int widthDp,
             int heightDp, int columns, int rows) {
+        return shortcutRowHeightDp(widthDp, heightDp,
+                columns, rows, true);
+    }
+
+    public static int shortcutRowHeightDp(int widthDp,
+            int heightDp, int columns, int rows,
+            boolean showNames) {
         if (heightDp <= 0 || rows <= 0) return -1;
-        int tileRow = TILE_ROW_MAX_DP;
-        if (widthDp > 0 && columns > 0) {
-            int cell = (widthDp - 16) / columns - 6;
-            tileRow = Math.max(TILE_ROW_MIN_DP,
-                    Math.min(TILE_ROW_MAX_DP, cell));
+        int tileRow;
+        if (showNames) {
+            tileRow = TILE_ROW_MAX_DP;
+            if (widthDp > 0 && columns > 0) {
+                int cell = (widthDp - 16) / columns - 6;
+                tileRow = Math.max(TILE_ROW_MIN_DP,
+                        Math.min(TILE_ROW_MAX_DP, cell));
+            }
+        } else {
+            // Icon-only rows stay roughly square with the
+            // packed cell width, clamped to the pitch at
+            // the tight end so tall placements do not
+            // stretch the block back out.
+            tileRow = 52;
+            if (widthDp > 0 && columns > 0) {
+                int cell = (widthDp - 16) / columns;
+                tileRow = Math.max(
+                        SHORTCUT_CELL_PITCH_NONAMES_DP,
+                        Math.min(64, cell));
+            }
         }
         if (heightDp - 16 <= rows * tileRow) return -1;
         return tileRow;

@@ -205,6 +205,7 @@ private fun ShortcutContent(appWidgetId: Int) {
         size.height.value.toInt(),
         config.tileCount,
         tiles.size,
+        config.showNames,
     )
     val columns = layout[0]
     val shown = layout[1]
@@ -266,7 +267,22 @@ private fun TileGrid(
     // 縦長配置ではタイルを引き伸ばさず、自然な高さの
     // 塊を中央に置く（現行 capped レイアウトと同じ）。
     val rowHeightDp = Logic.shortcutRowHeightDp(
-        widthDp, heightDp, columns, rows,
+        widthDp, heightDp, columns, rows, showNames,
+    )
+    // アイコン寸法はセル寸法から決める。名前オフの
+    // 詰めたセルでは 40dp 固定だと溢れるため。
+    val cellWidthDp = if (widthDp > 0 && columns > 0) {
+        (widthDp - 16) / columns
+    } else {
+        0
+    }
+    val cellHeightDp = when {
+        rowHeightDp > 0 -> rowHeightDp
+        heightDp > 0 && rows > 0 -> (heightDp - 16) / rows
+        else -> 0
+    }
+    val iconSizeDp = Logic.shortcutIconSizeDp(
+        showNames, cellWidthDp, cellHeightDp,
     )
     if (rowHeightDp > 0) {
         Box(
@@ -284,7 +300,7 @@ private fun TileGrid(
                     ) {
                         TileRow(
                             appWidgetId, tiles, showNames,
-                            columns, row,
+                            columns, row, iconSizeDp,
                         )
                     }
                 }
@@ -298,7 +314,10 @@ private fun TileGrid(
                         .fillMaxWidth()
                         .defaultWeight(),
                 ) {
-                    TileRow(appWidgetId, tiles, showNames, columns, row)
+                    TileRow(
+                        appWidgetId, tiles, showNames,
+                        columns, row, iconSizeDp,
+                    )
                 }
             }
         }
@@ -313,6 +332,7 @@ private fun androidx.glance.layout.RowScope.TileRow(
     showNames: Boolean,
     columns: Int,
     row: Int,
+    iconSizeDp: Int,
 ) {
     for (cell in 0 until columns) {
         val index = row * columns + cell
@@ -323,7 +343,10 @@ private fun androidx.glance.layout.RowScope.TileRow(
                 .padding(3.dp),
         ) {
             if (index < tiles.size) {
-                Tile(appWidgetId, tiles[index], showNames)
+                Tile(
+                    appWidgetId, tiles[index],
+                    showNames, iconSizeDp,
+                )
             }
         }
     }
@@ -332,17 +355,19 @@ private fun androidx.glance.layout.RowScope.TileRow(
 /**
  * タイル1枚: アイコン＋ラベル、タップで起動。
  * ラベルは省略名があればそれ（解決側で差し替え済み）。
- * 名前表示オフの配置ではラベルを出さず、アイコンを
- * 大きくして中央に置く。タップ範囲はセル全体のまま。
+ * 名前表示オフの配置ではラベルを出さず、格子を
+ * 詰めて並べる（Logic.shortcutLayout）。アイコンは
+ * セル寸法に合わせて中央に置く。タップ範囲は
+ * セル全体のまま。
  */
 @Composable
 private fun Tile(
     appWidgetId: Int,
     tile: ShortcutWidgetSupport.Tile,
     showNames: Boolean,
+    iconSizeDp: Int,
 ) {
     val context = LocalContext.current
-    val iconSizeDp = if (showNames) 30 else 40
     val iconBitmap = ShortcutWidgetSupport.tileIconBitmap(
         context,
         tile,
