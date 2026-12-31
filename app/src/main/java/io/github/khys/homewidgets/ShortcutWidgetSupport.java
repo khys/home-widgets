@@ -140,6 +140,21 @@ final class ShortcutWidgetSupport {
      *  label-sorted, this app excluded (a tile launching
      *  the widget app itself is not useful). Used by the
      *  configure screen. */
+    /** Label of one app, for the selected tiles shown
+     *  before the full launcher list has loaded. Falls
+     *  back to the package name when it cannot be read. */
+    static String appLabel(Context ctx, String pkg) {
+        try {
+            PackageManager pm = ctx.getPackageManager();
+            CharSequence label = pm.getApplicationLabel(
+                    pm.getApplicationInfo(pkg, 0));
+            return label == null ? pkg : label.toString();
+        } catch (RuntimeException
+                | PackageManager.NameNotFoundException e) {
+            return pkg;
+        }
+    }
+
     static List<String[]> launcherApps(Context ctx) {
         List<String[]> out = new ArrayList<>();
         PackageManager pm = ctx.getPackageManager();

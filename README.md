@@ -12,6 +12,13 @@
 - カレンダーへのアクセス: カレンダーウィジェットに予定を表示するために使います。予定の内容が端末の外へ送られることはありません。
 - インターネット: 診断レポートの送信と、Webタイルのfavicon取得（登録したサイトへ直接）に使います（下記）。
 
+この2つ以外の権限は要求しません。ショートカットウィジェットの描画ライブラリ
+（Glance）が内部で使う WorkManager は、ライブラリ側の宣言で権限が4つ
+（FOREGROUND_SERVICE / ACCESS_NETWORK_STATE / WAKE_LOCK /
+RECEIVE_BOOT_COMPLETED）増えますが、このアプリではどれも使わないため、
+マニフェストで明示的に除去しています。許可リスト以外の権限が増えたら
+tests/check-merged-permissions.py が CI で止めます。
+
 ## 診断レポート
 
 本体画面の「診断」カードから、動作ログと状態（バージョン、端末モデル、カレンダー権限の有無、ウィジェットの個数など）を送信できます。予定の内容や、ショートカットに選んだアプリの名前、WebタイルのURLや表示名は含まれません。クラッシュが起きた場合は、次回起動時に自動で送信されます。
@@ -29,6 +36,7 @@ Jetpack Glance（v0.4 で本採用）、カレンダーが RemoteViews（Java）
 
 ```bash
 bash tests/run-tests.sh          # JVMテスト・影チェック・ソースチェック
+python3 tests/check-merged-permissions.py  # assemble後の権限許可リスト検査
 python3 tools/make-icons.py      # アイコン再生成
 python3 tools/make-previews.py   # レイアウトプレビュー生成
 ./gradlew :app:assembleDebug     # デバッグビルド

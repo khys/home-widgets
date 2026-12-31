@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- versionCode 5 / versionName 0.5 — keep in sync with app/build.gradle -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<!-- versionCode 6 / versionName 0.6 — keep in sync with app/build.gradle -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- Diagnostic report sending. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Calendar widget reads the device calendars;
@@ -9,6 +10,41 @@
          drawn on the widget, never sent anywhere. -->
     <uses-permission
         android:name="android.permission.READ_CALENDAR" />
+
+    <!-- Glance pulls in WorkManager, whose library manifest
+         declares four permissions this app does not use.
+         Remove them so the merged manifest keeps only the
+         two permissions above (plus the app-signature one
+         AndroidX adds). Guarded by
+         tests/check-merged-permissions.py; if a Glance
+         update starts needing one of these, that check
+         stops CI and this must be re-examined.
+         - FOREGROUND_SERVICE: only for expedited /
+           foreground work; Glance 1.1.1 calls neither
+           setExpedited nor setForeground.
+         - ACCESS_NETWORK_STATE: only for network
+           constraints (and pre-API-23); Glance schedules
+           unconstrained one-time work only.
+         - WAKE_LOCK: pre-API-23 / foreground-work /
+           legacy alarm paths; minSdk is 26 and normal
+           work is held by JobScheduler.
+         - RECEIVE_BOOT_COMPLETED: reschedules pending
+           work after reboot; the jobs are not persisted
+           and the widget host requests a fresh update
+           after boot, so nothing is lost in practice
+           (verified on device, including a reboot). -->
+    <uses-permission
+        android:name="android.permission.FOREGROUND_SERVICE"
+        tools:node="remove" />
+    <uses-permission
+        android:name="android.permission.ACCESS_NETWORK_STATE"
+        tools:node="remove" />
+    <uses-permission
+        android:name="android.permission.WAKE_LOCK"
+        tools:node="remove" />
+    <uses-permission
+        android:name="android.permission.RECEIVE_BOOT_COMPLETED"
+        tools:node="remove" />
 
     <!-- Package visibility: the shortcut widget's tile
          icons / launches and the configure screen's app

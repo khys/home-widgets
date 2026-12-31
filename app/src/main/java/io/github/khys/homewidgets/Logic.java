@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
 public final class Logic {
     private Logic() {}
 
-    public static final String APP_VERSION = "0.5";
+    public static final String APP_VERSION = "0.6";
 
     /** Top-bar height shared by every screen. */
     public static final int BAR_HEIGHT_DP = 48;

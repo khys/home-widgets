@@ -2,6 +2,7 @@ package io.github.khys.homewidgets
 
 import android.appwidget.AppWidgetManager
 import android.content.Intent
+import android.graphics.Bitmap
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,6 +34,8 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -40,7 +44,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,7 +51,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 /**
@@ -85,8 +90,16 @@ class ShortcutWidgetConfigureActivity : ComponentActivity() {
         val config = ShortcutWidgetSupport.loadConfig(
             this, appWidgetId
         )
-        val apps = ShortcutWidgetSupport.launcherApps(this)
-        val appLabels = apps.associate { it[0] to it[1] }
+        // 選択中タイルの名前だけ先に解決する（数件なので
+        // すぐ終わる）。全アプリ一覧の取得は重いので画面を
+        // 出した後、バックグラウンドで行う。
+        val selectedLabels = config.entries
+            .filter { !it.isWeb }
+            .associate {
+                it.pkg to ShortcutWidgetSupport.appLabel(
+                    this, it.pkg
+                )
+            }
 
         setContent {
             FlatTheme {
@@ -103,6 +116,21 @@ class ShortcutWidgetConfigureActivity : ComponentActivity() {
                 var webError by remember {
                     mutableStateOf<String?>(null)
                 }
+                // アプリ一覧は取得完了まで null（読み込み中）。
+                // 個数・選択中・Web追加はその前から操作できる。
+                var apps by remember {
+                    mutableStateOf<List<Array<String>>?>(null)
+                }
+                LaunchedEffect(Unit) {
+                    apps = withContext(Dispatchers.IO) {
+                        ShortcutWidgetSupport.launcherApps(
+                            this@ShortcutWidgetConfigureActivity
+                        )
+                    }
+                }
+                val appLabels = apps?.associate {
+                    it[0] to it[1]
+                } ?: selectedLabels
 
                 fun toggleApp(pkg: String, checked: Boolean) {
                     entries = if (checked) {
@@ -299,19 +327,44 @@ class ShortcutWidgetConfigureActivity : ComponentActivity() {
                                 "チェックした順に、選択中のタイルの" +
                                     "末尾へ追加されます"
                             )
-                            for (app in apps) {
-                                AppRow(
-                                    activity = this@ShortcutWidgetConfigureActivity,
-                                    pkg = app[0],
-                                    label = app[1],
-                                    checked = entries.any {
-                                        !it.isWeb &&
-                                            it.pkg == app[0]
-                                    },
-                                    onCheckedChange = { checked ->
-                                        toggleApp(app[0], checked)
-                                    },
-                                )
+                            val loadedApps = apps
+                            if (loadedApps == null) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 14.dp),
+                                    verticalAlignment =
+                                        Alignment.CenterVertically,
+                                ) {
+                                    CircularProgressIndicator(
+                                        color = FlatColors.Navy,
+                                        strokeWidth = 3.dp,
+                                        modifier =
+                                            Modifier.size(24.dp),
+                                    )
+                                    Spacer(Modifier.width(12.dp))
+                                    Text(
+                                        "アプリ一覧を読み込んでいます…",
+                                        fontSize = 15.sp,
+                                        color = FlatColors.Grey,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                            } else {
+                                for (app in loadedApps) {
+                                    AppRow(
+                                        activity = this@ShortcutWidgetConfigureActivity,
+                                        pkg = app[0],
+                                        label = app[1],
+                                        checked = entries.any {
+                                            !it.isWeb &&
+                                                it.pkg == app[0]
+                                        },
+                                        onCheckedChange = { checked ->
+                                            toggleApp(app[0], checked)
+                                        },
+                                    )
+                                }
                             }
                         }
 
@@ -406,12 +459,18 @@ private fun SelectedRow(
     onRemove: () -> Unit,
 ) {
     val density = LocalDensity.current.density
-    val iconBitmap = remember(entry.key()) {
-        val tile = ShortcutWidgetSupport.Tile(entry, label)
-        ShortcutWidgetSupport.tileIconBitmap(
-            activity, tile,
-            Logic.widgetAppIconBitmapEdgePx(36, density),
-        )
+    // アイコン生成は重いのでバックグラウンドで読み、
+    // それまではプレースホルダを出す。
+    val iconBitmap by produceState<Bitmap?>(
+        initialValue = null, entry.key()
+    ) {
+        value = withContext(Dispatchers.IO) {
+            val tile = ShortcutWidgetSupport.Tile(entry, label)
+            ShortcutWidgetSupport.tileIconBitmap(
+                activity, tile,
+                Logic.widgetAppIconBitmapEdgePx(36, density),
+            )
+        }
     }
     var rowHeightPx by remember { mutableIntStateOf(0) }
     var dragOffsetY by remember(entry.key()) {
@@ -494,17 +553,21 @@ private fun SelectedRow(
             color = FlatColors.Grey,
             modifier = Modifier.padding(end = 8.dp),
         )
-        if (iconBitmap != null) {
+        val loadedIcon = iconBitmap
+        if (loadedIcon != null) {
             Image(
-                bitmap = iconBitmap.asImageBitmap(),
+                bitmap = loadedIcon.asImageBitmap(),
                 contentDescription = null,
                 modifier = Modifier.size(36.dp),
             )
         } else {
-            Image(
-                painter = painterResource(R.mipmap.ic_launcher),
-                contentDescription = null,
-                modifier = Modifier.size(36.dp),
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .background(
+                        FlatColors.SecondaryFill,
+                        RoundedCornerShape(8.dp),
+                    )
             )
         }
         Spacer(Modifier.width(10.dp))
@@ -547,11 +610,15 @@ private fun AppRow(
     onCheckedChange: (Boolean) -> Unit,
 ) {
     val density = LocalDensity.current.density
-    val iconBitmap = remember(pkg) {
-        ShortcutWidgetSupport.tileIconBitmap(
-            activity, pkg,
-            Logic.widgetAppIconBitmapEdgePx(36, density),
-        )
+    val iconBitmap by produceState<Bitmap?>(
+        initialValue = null, pkg
+    ) {
+        value = withContext(Dispatchers.IO) {
+            ShortcutWidgetSupport.tileIconBitmap(
+                activity, pkg,
+                Logic.widgetAppIconBitmapEdgePx(36, density),
+            )
+        }
     }
 
     Row(
@@ -561,17 +628,21 @@ private fun AppRow(
             .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (iconBitmap != null) {
+        val loadedIcon = iconBitmap
+        if (loadedIcon != null) {
             Image(
-                bitmap = iconBitmap.asImageBitmap(),
+                bitmap = loadedIcon.asImageBitmap(),
                 contentDescription = null,
                 modifier = Modifier.size(36.dp),
             )
         } else {
-            Image(
-                painter = painterResource(R.mipmap.ic_launcher),
-                contentDescription = null,
-                modifier = Modifier.size(36.dp),
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .background(
+                        FlatColors.SecondaryFill,
+                        RoundedCornerShape(8.dp),
+                    )
             )
         }
         Spacer(Modifier.width(12.dp))

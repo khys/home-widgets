@@ -239,7 +239,7 @@ def preview_calendar_config():
     print("calendar-config-320-font13.png ends", round(y))
 
 
-def preview_shortcut_config():
+def preview_shortcut_config(loading=False):
     # Worst case: 320dp, font 1.3x, long selected labels
     # (app + web mixed), long URL in the add form, error
     # line shown. Dimension check, not a render proof.
@@ -386,6 +386,22 @@ def preview_shortcut_config():
          False),
         ("ブラウザ", False),
     ]
+    if loading:
+        # App list still loading: spinner + label row.
+        row_y = cy + 14
+        d.arc([inner_x * S, row_y * S,
+               (inner_x + 24) * S, (row_y + 24) * S],
+              start=30, end=320, fill=INK, width=3 * S)
+        # Loading label wraps beside the spinner at
+        # 320dp / font 1.3x (two lines).
+        lines = wrap(d, "アプリ一覧を読み込んでいます…",
+                     font(15), (inner_w - 36) * S)
+        for j, line in enumerate(lines):
+            d.text(((inner_x + 36) * S,
+                    (row_y + j * 15 * FS) * S),
+                   line, font=font(15), fill=MUTED)
+        cy += 14 + max(24, len(lines) * 15 * FS) + 14
+        apps = []
     for i, (name, checked) in enumerate(apps):
         row_y = cy + 6
         d.rounded_rectangle(
@@ -413,9 +429,10 @@ def preview_shortcut_config():
 
     y += button(d, x, y, w, "保存") + 10
     y += button(d, x, y, w, "キャンセル", primary=False)
-    img.save(os.path.join(
-        OUT, "shortcut-config-320-font13.png"))
-    print("shortcut-config-320-font13.png ends", round(y))
+    name = ("shortcut-config-loading-320-font13.png"
+            if loading else "shortcut-config-320-font13.png")
+    img.save(os.path.join(OUT, name))
+    print(name, "ends", round(y))
 
 
 def lanes_for(height_dp, weeks=4):
@@ -643,6 +660,7 @@ def main():
     preview_main()
     preview_calendar_config()
     preview_shortcut_config()
+    preview_shortcut_config(loading=True)
     preview_calendar_widget()
     preview_shortcut_widget()
     return 0
