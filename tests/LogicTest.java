@@ -75,6 +75,180 @@ public final class LogicTest {
                 Logic.normalizeTileCount(99),
                 Logic.TILE_COUNT_DEFAULT);
 
+        // ---- web tiles mixed into the same grid ----
+        // Migration: a config stored before web tiles
+        // existed (tiles only) loads as app entries in
+        // stored order.
+        Logic.ShortcutConfig migrated =
+                Logic.shortcutConfigFromJson(
+                        "{\"tileCount\":4,\"tiles\":"
+                        + "[\"com.example.a\","
+                        + "\"org.sample.b\"]}");
+        check("migration entry count",
+                migrated.entries.length, 2);
+        check("migration keeps order",
+                migrated.entries[0].pkg + ","
+                        + migrated.entries[1].pkg,
+                "com.example.a,org.sample.b");
+        check("migration has no web tiles",
+                migrated.webTileCount(), 0);
+        check("migration count kept", migrated.tileCount, 4);
+        // Mixed config round trip: order, kinds, and the
+        // app-only tiles fallback all survive.
+        Logic.ShortcutConfig mixed =
+                new Logic.ShortcutConfig(
+                        new Logic.TileEntry[] {
+                            Logic.TileEntry.app("com.example.a"),
+                            Logic.TileEntry.web("ニュース",
+                                    "example.com/news"),
+                            Logic.TileEntry.app("org.sample.b"),
+                            Logic.TileEntry.web("天気",
+                                    "https://weather.example.jp/"),
+                        }, 6);
+        String mixedJson =
+                Logic.shortcutConfigToJson(mixed);
+        Logic.ShortcutConfig mixedRound =
+                Logic.shortcutConfigFromJson(mixedJson);
+        check("mixed entry count",
+                mixedRound.entries.length, 4);
+        check("mixed order kinds",
+                mixedRound.entries[0].kind + ","
+                        + mixedRound.entries[1].kind + ","
+                        + mixedRound.entries[2].kind + ","
+                        + mixedRound.entries[3].kind,
+                "app,web,app,web");
+        check("bare host completed to https",
+                mixedRound.entries[1].url,
+                "https://example.com/news");
+        check("web label kept",
+                mixedRound.entries[1].label, "ニュース");
+        check("tiles fallback holds apps only",
+                String.join(",", mixedRound.tiles),
+                "com.example.a,org.sample.b");
+        check("web tile count", mixedRound.webTileCount(), 2);
+        // Labels/URLs with JSON-special characters survive.
+        Logic.ShortcutConfig quoted =
+                Logic.shortcutConfigFromJson(
+                        Logic.shortcutConfigToJson(
+                                new Logic.ShortcutConfig(
+                                        new Logic.TileEntry[] {
+                                            Logic.TileEntry.web(
+                                                    "a\"b\\c",
+                                                    "https://example.com/"
+                                                    + "?q=\"x\""),
+                                        }, 1)));
+        check("quoted label round trip",
+                quoted.entries[0].label, "a\"b\\c");
+        // Duplicates and invalid entries are dropped.
+        Logic.ShortcutConfig dedup =
+                new Logic.ShortcutConfig(
+                        new Logic.TileEntry[] {
+                            Logic.TileEntry.web("a",
+                                    "https://example.com/"),
+                            Logic.TileEntry.web("b",
+                                    "https://example.com/"),
+                            Logic.TileEntry.web("",
+                                    "https://example.org/"),
+                            Logic.TileEntry.app("bad"),
+                        }, 6);
+        check("web dedup and invalid dropped",
+                dedup.entries.length, 1);
+        // Drag reorder moves without mutating the input.
+        Logic.TileEntry[] moved = Logic.moveEntry(
+                mixed.entries, 3, 0);
+        check("moveEntry to front",
+                moved[0].label, "天気");
+        check("moveEntry keeps input",
+                mixed.entries[0].pkg, "com.example.a");
+        check("moveEntry clamps",
+                Logic.moveEntry(mixed.entries, 0, 99)[3].pkg,
+                "com.example.a");
+
+        // ---- web URL validation ----
+        check("valid https url",
+                Logic.validateWebTile("例",
+                        "https://example.com/path?q=1"), null);
+        check("bare host valid",
+                Logic.validateWebTile("例", "example.com"),
+                null);
+        checkTrue("http rejected",
+                Logic.validateWebTile("例",
+                        "http://example.com/") != null);
+        checkTrue("other scheme rejected",
+                Logic.validateWebTile("例",
+                        "ftp://example.com/") != null);
+        checkTrue("hostless rejected",
+                Logic.validateWebTile("例", "https:///path")
+                        != null);
+        checkTrue("no dot host rejected",
+                Logic.validateWebTile("例",
+                        "https://localhost/") != null);
+        checkTrue("space rejected",
+                Logic.validateWebTile("例",
+                        "https://exa mple.com/") != null);
+        checkTrue("userinfo rejected",
+                Logic.validateWebTile("例",
+                        "https://user@example.com/") != null);
+        checkTrue("empty label rejected",
+                Logic.validateWebTile("  ",
+                        "https://example.com/") != null);
+        checkTrue("empty url rejected",
+                Logic.validateWebTile("例", "") != null);
+        checkTrue("bad port rejected",
+                Logic.validateWebTile("例",
+                        "https://example.com:abc/") != null);
+        check("port kept in host",
+                Logic.webHost("https://example.com:8443/x"),
+                "example.com:8443");
+
+        // ---- favicon derivation ----
+        check("favicon.ico url",
+                Logic.faviconIcoUrl(
+                        "https://example.com/news/today"),
+                "https://example.com/favicon.ico");
+        check("favicon from link rel icon",
+                Logic.parseFaviconHref(
+                        "<link rel=\"stylesheet\" href=\"/a.css\">"
+                        + "<link rel=\"icon\" "
+                        + "href=\"/img/f.png\">",
+                        "https://example.com/news"),
+                "https://example.com/img/f.png");
+        check("favicon relative href",
+                Logic.parseFaviconHref(
+                        "<link href='fav.png' rel='shortcut icon'>",
+                        "https://example.com/news/today"),
+                "https://example.com/news/fav.png");
+        check("favicon protocol relative",
+                Logic.parseFaviconHref(
+                        "<link rel=\"apple-touch-icon\" "
+                        + "href=\"//cdn.example.net/i.png\">",
+                        "https://example.com/"),
+                "https://cdn.example.net/i.png");
+        check("http favicon rejected",
+                Logic.parseFaviconHref(
+                        "<link rel=\"icon\" "
+                        + "href=\"http://example.com/f.png\">",
+                        "https://example.com/"), null);
+        check("no favicon declared",
+                Logic.parseFaviconHref("<html></html>",
+                        "https://example.com/"), null);
+        // .ico entry selection: 16px BMP + 64px PNG,
+        // the PNG wins; garbage is not an icon.
+        byte[] ico = new byte[6 + 32 + 4 + 8];
+        ico[2] = 1; ico[4] = 2;
+        ico[6] = 16;
+        ico[6 + 8] = 4; ico[6 + 12] = 38;
+        ico[22] = 64;
+        ico[22 + 8] = 8; ico[22 + 12] = 42;
+        ico[42] = (byte) 0x89; ico[43] = 'P';
+        ico[44] = 'N'; ico[45] = 'G';
+        int[] best = Logic.icoBestEntry(ico);
+        checkTrue("ico best is png entry",
+                best != null && best[2] == 1 && best[3] == 64
+                        && best[0] == 42 && best[1] == 8);
+        check("ico garbage rejected",
+                Logic.icoBestEntry(new byte[] {1, 2, 3}), null);
+
         // ---- shortcut layout ----
         int[] layout = Logic.shortcutLayout(170, 170, 6, 6);
         check("2x2 columns", layout[0], 2);

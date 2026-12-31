@@ -104,8 +104,8 @@ class ShortcutGlanceWidget : GlanceAppWidget() {
 }
 
 /** タップで渡す値: どのタイルかと、どの配置か。 */
-private val TilePackageKey =
-    ActionParameters.Key<String>("tilePackage")
+private val TileKeyKey =
+    ActionParameters.Key<String>("tileKey")
 private val TileWidgetIdKey =
     ActionParameters.Key<Int>("appWidgetId")
 
@@ -120,7 +120,7 @@ class ShortcutClickAction : ActionCallback {
             context,
             parameters[TileWidgetIdKey]
                 ?: AppWidgetManager.INVALID_APPWIDGET_ID,
-            parameters[TilePackageKey],
+            parameters[TileKeyKey],
         )
     }
 }
@@ -241,7 +241,7 @@ private fun EmptyContent() {
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text = "表示するアプリがありません。" +
+            text = "表示するタイルがありません。" +
                 "長押しして設定してください",
             style = TextStyle(
                 color = ColorProvider(EmptyTextColor),
@@ -334,7 +334,7 @@ private fun Tile(
     val context = LocalContext.current
     val iconBitmap = ShortcutWidgetSupport.tileIconBitmap(
         context,
-        tile.pkg,
+        tile,
         Logic.widgetAppIconBitmapEdgePx(
             30,
             context.resources.displayMetrics.density,
@@ -349,7 +349,7 @@ private fun Tile(
             .clickable(
                 actionRunCallback<ShortcutClickAction>(
                     actionParametersOf(
-                        TilePackageKey to tile.pkg,
+                        TileKeyKey to tile.key(),
                         TileWidgetIdKey to appWidgetId,
                     ),
                 ),

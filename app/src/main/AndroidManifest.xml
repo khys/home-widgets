@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- versionCode 4 / versionName 0.4 — keep in sync with app/build.gradle -->
+<!-- versionCode 5 / versionName 0.5 — keep in sync with app/build.gradle -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Diagnostic report sending. -->
     <uses-permission android:name="android.permission.INTERNET" />

@@ -7,7 +7,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,45 +18,54 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /**
  * アプリショートカット設定画面: 配置時と、ランチャーが対応していれば
- * 長押しの再設定で表示される。タイルに並べるアプリ（表示順はチェックした順、
- * 初期値は現在の選択）と最大表示個数を選び、選択は appWidgetId ごとに
- * ShortcutWidgetSupport が保存する。
+ * 長押しの再設定で表示される。タイルはアプリ起動とWebサイトの混在で、
+ * 1つの順序付きリストとして選ぶ（選んだ順が表示順。選択中リストの
+ * 長押しドラッグでも並び替えられる）。最大表示個数もここで決め、
+ * 選択は appWidgetId ごとに ShortcutWidgetSupport が保存する。
  *
  * 設定画面の約束はカレンダー画面と同じ: 結果は最初 CANCELED なので、
  * 新規配置で戻るとウィジェットは消え、再設定で戻ると前回の選択が残る
  * （保存を押すまで何も書かない）。渡された appWidgetId がこのアプリの
  * ショートカットプロバイダのものか確認してから読み書きする。
  *
- * 画面だけ Jetpack Compose 化（v0.3）。保存・アイコン取得は
- * 既存 Java のまま。再描画は Glance の update を
- * 待ってから RESULT_OK を返す（保存→再描画→結果の順序は維持）。
+ * Webサイトの追加は手入力だけ（候補と混ぜない）。https のURLだけ
+ * 受け付け、不正な入力は理由を表示して追加させない。表示名とURLは
+ * ログ・診断レポートに含めない（個数だけ記録する）。
  */
 class ShortcutWidgetConfigureActivity : ComponentActivity() {
 
@@ -74,27 +86,59 @@ class ShortcutWidgetConfigureActivity : ComponentActivity() {
             this, appWidgetId
         )
         val apps = ShortcutWidgetSupport.launcherApps(this)
+        val appLabels = apps.associate { it[0] to it[1] }
 
         setContent {
             FlatTheme {
-                // 選択中のパッケージ。順序がそのまま表示順になる
-                var selected by remember {
-                    mutableStateOf(config.tiles.toList())
+                // 選択中のタイル（アプリ＋Web混在）。
+                // 順序がそのまま表示順になる。
+                var entries by remember {
+                    mutableStateOf(config.entries.toList())
                 }
                 var tileCount by remember {
                     mutableIntStateOf(config.tileCount)
                 }
+                var webLabel by remember { mutableStateOf("") }
+                var webUrl by remember { mutableStateOf("") }
+                var webError by remember {
+                    mutableStateOf<String?>(null)
+                }
 
-                fun toggle(pkg: String, checked: Boolean) {
-                    selected = if (checked) {
-                        if (selected.contains(pkg)) {
-                            selected
+                fun toggleApp(pkg: String, checked: Boolean) {
+                    entries = if (checked) {
+                        if (entries.any {
+                                !it.isWeb && it.pkg == pkg
+                            }) {
+                            entries
                         } else {
-                            selected + pkg
+                            entries + Logic.TileEntry.app(pkg)
                         }
                     } else {
-                        selected - pkg
+                        entries.filter {
+                            it.isWeb || it.pkg != pkg
+                        }
                     }
+                }
+
+                fun addWeb() {
+                    val error = Logic.validateWebTile(
+                        webLabel, webUrl
+                    )
+                    if (error != null) {
+                        webError = error
+                        return
+                    }
+                    val entry = Logic.TileEntry.web(
+                        webLabel.trim(), webUrl
+                    )
+                    if (entries.any { it.key() == entry.key() }) {
+                        webError = "同じURLが既にあります"
+                        return
+                    }
+                    entries = entries + entry
+                    webLabel = ""
+                    webUrl = ""
+                    webError = null
                 }
 
                 Column(
@@ -164,22 +208,108 @@ class ShortcutWidgetConfigureActivity : ComponentActivity() {
                             }
                         }
 
+                        // 選択中のタイル（表示順）
+                        FlatCard {
+                            SectionTitle("選択中のタイル")
+                            Spacer(Modifier.height(4.dp))
+                            NoteText(
+                                if (entries.isEmpty()) {
+                                    "まだありません。下でアプリを選ぶか、" +
+                                        "Webサイトを追加してください。"
+                                } else {
+                                    entries.size.toString() +
+                                        "個を選択中（この順に表示。" +
+                                        "長押しドラッグで並び替え）"
+                                }
+                            )
+                            entries.forEachIndexed { index, entry ->
+                                SelectedRow(
+                                    activity =
+                                        this@ShortcutWidgetConfigureActivity,
+                                    entry = entry,
+                                    label = if (entry.isWeb()) {
+                                        entry.label
+                                    } else {
+                                        appLabels[entry.pkg]
+                                            ?: entry.pkg
+                                    },
+                                    index = index,
+                                    entries = entries,
+                                    onMove = { from, to ->
+                                        entries = Logic.moveEntry(
+                                            entries.toTypedArray(),
+                                            from, to,
+                                        ).toList()
+                                    },
+                                    onRemove = {
+                                        entries = entries.filter {
+                                            it.key() != entry.key()
+                                        }
+                                    },
+                                )
+                            }
+                        }
+
+                        // Webサイトを追加
+                        FlatCard {
+                            SectionTitle("Webサイトを追加")
+                            Spacer(Modifier.height(4.dp))
+                            NoteText(
+                                "タップでブラウザを開くタイルです。" +
+                                    "httpsのURLだけ登録できます。"
+                            )
+                            FlatTextField(
+                                value = webLabel,
+                                onValueChange = {
+                                    webLabel = it
+                                    webError = null
+                                },
+                                hint = "表示名（例: ニュース）",
+                            )
+                            FlatTextField(
+                                value = webUrl,
+                                onValueChange = {
+                                    webUrl = it
+                                    webError = null
+                                },
+                                hint = "URL（例: https://example.com）",
+                                uri = true,
+                            )
+                            if (webError != null) {
+                                Text(
+                                    webError!!,
+                                    fontSize = 13.sp,
+                                    color = FlatColors.ErrorRed,
+                                    modifier = Modifier.padding(
+                                        vertical = 2.dp,
+                                    ),
+                                )
+                            }
+                            FlatOutlinedButton(
+                                "Webサイトを追加",
+                                onClick = { addWeb() },
+                            )
+                        }
+
                         // 表示するアプリ
                         FlatCard {
                             SectionTitle("表示するアプリ")
                             Spacer(Modifier.height(4.dp))
                             NoteText(
-                                selected.size.toString() +
-                                    "個のアプリを選択中（選んだ順に表示）"
+                                "チェックした順に、選択中のタイルの" +
+                                    "末尾へ追加されます"
                             )
                             for (app in apps) {
                                 AppRow(
                                     activity = this@ShortcutWidgetConfigureActivity,
                                     pkg = app[0],
                                     label = app[1],
-                                    checked = selected.contains(app[0]),
+                                    checked = entries.any {
+                                        !it.isWeb &&
+                                            it.pkg == app[0]
+                                    },
                                     onCheckedChange = { checked ->
-                                        toggle(app[0], checked)
+                                        toggleApp(app[0], checked)
                                     },
                                 )
                             }
@@ -191,7 +321,7 @@ class ShortcutWidgetConfigureActivity : ComponentActivity() {
                             ),
                         ) {
                             FlatButton("保存", onClick = {
-                                save(selected, tileCount)
+                                save(entries, tileCount)
                             })
                             FlatOutlinedButton(
                                 "キャンセル",
@@ -222,26 +352,32 @@ class ShortcutWidgetConfigureActivity : ComponentActivity() {
 
     private var saving = false
 
-    private fun save(selected: List<String>, tileCount: Int) {
+    private fun save(
+        entries: List<Logic.TileEntry>,
+        tileCount: Int,
+    ) {
         // Glance の再描画は非同期。再描画が終わるまで
         // 画面を閉じず、保存の二重押しも防ぐ。
         if (saving) return
         saving = true
+        val config = Logic.ShortcutConfig(
+            entries.toTypedArray(), tileCount
+        )
         ShortcutWidgetSupport.saveConfig(
-            this, appWidgetId,
-            Logic.ShortcutConfig(
-                selected.toTypedArray(), tileCount
-            ),
+            this, appWidgetId, config
         )
         lifecycleScope.launch {
             updateShortcutWidget(
                 this@ShortcutWidgetConfigureActivity,
                 appWidgetId,
             )
+            // 個数だけ記録する（表示名・URL・パッケージは
+            // ログに入れない）。
             WidgetLog.log(
                 this@ShortcutWidgetConfigureActivity, "widget",
                 "configured shortcut id=" + appWidgetId +
-                    " tiles=" + selected.size +
+                    " tiles=" + config.entries.size +
+                    " web=" + config.webTileCount() +
                     " count=" + tileCount,
             )
             val result = Intent()
@@ -252,6 +388,153 @@ class ShortcutWidgetConfigureActivity : ComponentActivity() {
             finish()
         }
     }
+}
+
+/**
+ * 選択中タイル1件の行: アイコン＋名前＋種類（アプリ/Webサイト）＋削除。
+ * 長押しドラッグで並び替え（行が指についてきて、隣の行を越えたら
+ * 入れ替わる普通のリストの作法）。
+ */
+@Composable
+private fun SelectedRow(
+    activity: ShortcutWidgetConfigureActivity,
+    entry: Logic.TileEntry,
+    label: String,
+    index: Int,
+    entries: List<Logic.TileEntry>,
+    onMove: (Int, Int) -> Unit,
+    onRemove: () -> Unit,
+) {
+    val density = LocalDensity.current.density
+    val iconBitmap = remember(entry.key()) {
+        val tile = ShortcutWidgetSupport.Tile(entry, label)
+        ShortcutWidgetSupport.tileIconBitmap(
+            activity, tile,
+            Logic.widgetAppIconBitmapEdgePx(36, density),
+        )
+    }
+    var rowHeightPx by remember { mutableIntStateOf(0) }
+    var dragOffsetY by remember(entry.key()) {
+        mutableFloatStateOf(0f)
+    }
+    var dragging by remember(entry.key()) {
+        mutableStateOf(false)
+    }
+    val currentIndex by rememberUpdatedState(index)
+    val currentEntries by rememberUpdatedState(entries)
+    val currentOnMove by rememberUpdatedState(onMove)
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .offset {
+                IntOffset(
+                    0,
+                    if (dragging) dragOffsetY.roundToInt()
+                    else 0,
+                )
+            }
+            .background(
+                if (dragging) FlatColors.SecondaryFill
+                else FlatColors.Surface,
+                RoundedCornerShape(9.dp),
+            )
+            .border(
+                1.dp,
+                if (dragging) FlatColors.Navy
+                else FlatColors.Border,
+                RoundedCornerShape(9.dp),
+            )
+            .onSizeChanged { rowHeightPx = it.height }
+            .pointerInput(entry.key()) {
+                detectDragGesturesAfterLongPress(
+                    onDragStart = {
+                        dragging = true
+                        dragOffsetY = 0f
+                    },
+                    onDragEnd = {
+                        dragging = false
+                        dragOffsetY = 0f
+                    },
+                    onDragCancel = {
+                        dragging = false
+                        dragOffsetY = 0f
+                    },
+                    onDrag = { change, dragAmount ->
+                        change.consume()
+                        dragOffsetY += dragAmount.y
+                        val step = rowHeightPx
+                            .coerceAtLeast(1).toFloat()
+                        while (dragOffsetY > step / 2 &&
+                            currentIndex <
+                            currentEntries.size - 1
+                        ) {
+                            currentOnMove(
+                                currentIndex, currentIndex + 1
+                            )
+                            dragOffsetY -= step
+                        }
+                        while (dragOffsetY < -step / 2 &&
+                            currentIndex > 0
+                        ) {
+                            currentOnMove(
+                                currentIndex, currentIndex - 1
+                            )
+                            dragOffsetY += step
+                        }
+                    },
+                )
+            }
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "≡",
+            fontSize = 18.sp,
+            color = FlatColors.Grey,
+            modifier = Modifier.padding(end = 8.dp),
+        )
+        if (iconBitmap != null) {
+            Image(
+                bitmap = iconBitmap.asImageBitmap(),
+                contentDescription = null,
+                modifier = Modifier.size(36.dp),
+            )
+        } else {
+            Image(
+                painter = painterResource(R.mipmap.ic_launcher),
+                contentDescription = null,
+                modifier = Modifier.size(36.dp),
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                label,
+                fontSize = 15.sp,
+                color = FlatColors.Navy,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                if (entry.isWeb()) "Webサイト" else "アプリ",
+                fontSize = 12.sp,
+                color = FlatColors.Grey,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .clickable { onRemove() }
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+        ) {
+            Text(
+                "削除",
+                fontSize = 14.sp,
+                color = FlatColors.ErrorRed,
+            )
+        }
+    }
+    Spacer(Modifier.height(6.dp))
 }
 
 /** アプリ1件の行: アイコン＋名前＋チェック。行全体でも切り替えられる。 */

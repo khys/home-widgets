@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
 public final class Logic {
     private Logic() {}
 
-    public static final String APP_VERSION = "0.4";
+    public static final String APP_VERSION = "0.5";
 
     /** Top-bar height shared by every screen. */
     public static final int BAR_HEIGHT_DP = 48;
@@ -233,14 +233,362 @@ public final class Logic {
     public static final String PREF_SHORTCUT_CONFIG_PREFIX =
             "shortcut-config-";
 
-    /** One shortcut widget instance's configuration. */
+    /** One tile in the grid: an app launch or a website.
+     *  App tiles carry a package name; web tiles carry a
+     *  display label and an https URL. Both kinds share
+     *  one ordered list, so apps and websites mix in the
+     *  same grid in the order the user chose. */
+    public static final class TileEntry {
+        public static final String KIND_APP = "app";
+        public static final String KIND_WEB = "web";
+        public final String kind;
+        public final String pkg;
+        public final String label;
+        public final String url;
+        private TileEntry(String kind, String pkg,
+                String label, String url) {
+            this.kind = kind;
+            this.pkg = pkg == null ? "" : pkg;
+            this.label = label == null ? "" : label.trim();
+            this.url = url == null ? "" : url.trim();
+        }
+        public static TileEntry app(String pkg) {
+            return new TileEntry(KIND_APP, pkg, "", "");
+        }
+        public static TileEntry web(String label, String url) {
+            return new TileEntry(KIND_WEB, "", label,
+                    normalizeWebUrl(url));
+        }
+        public boolean isWeb() {
+            return KIND_WEB.equals(kind);
+        }
+        /** Stable identity for de-duplication and clicks.
+         *  Never logged for web tiles (it holds the URL). */
+        public String key() {
+            return isWeb() ? "web:" + url : "app:" + pkg;
+        }
+    }
+
+    /** One shortcut widget instance's configuration.
+     *  entries is the ordered tile list (apps and websites
+     *  mixed); tiles keeps the app packages only, for the
+     *  stored-format fallback older versions can read. */
     public static final class ShortcutConfig {
+        public final TileEntry[] entries;
         public final String[] tiles;
         public final int tileCount;
         public ShortcutConfig(String[] tiles, int tileCount) {
-            this.tiles = normalizeTiles(tiles);
+            this(entriesFromPackages(tiles), tileCount);
+        }
+        public ShortcutConfig(TileEntry[] entries,
+                int tileCount) {
+            this.entries = normalizeEntries(entries);
+            java.util.List<String> pkgs =
+                    new java.util.ArrayList<>();
+            for (TileEntry e : this.entries) {
+                if (!e.isWeb()) pkgs.add(e.pkg);
+            }
+            this.tiles = pkgs.toArray(new String[0]);
             this.tileCount = normalizeTileCount(tileCount);
         }
+        public int webTileCount() {
+            int n = 0;
+            for (TileEntry e : entries) {
+                if (e.isWeb()) n++;
+            }
+            return n;
+        }
+    }
+
+    private static TileEntry[] entriesFromPackages(
+            String[] tiles) {
+        java.util.List<TileEntry> out =
+                new java.util.ArrayList<>();
+        for (String pkg : normalizeTiles(tiles)) {
+            out.add(TileEntry.app(pkg));
+        }
+        return out.toArray(new TileEntry[0]);
+    }
+
+    /** Entries cleaned for storage/rendering: invalid app
+     *  packages and invalid web tiles dropped, duplicates
+     *  removed keeping first occurrence (the config order
+     *  is the display order). */
+    public static TileEntry[] normalizeEntries(
+            TileEntry[] entries) {
+        java.util.List<TileEntry> out =
+                new java.util.ArrayList<>();
+        java.util.List<String> seen =
+                new java.util.ArrayList<>();
+        if (entries != null) {
+            for (TileEntry e : entries) {
+                if (e == null) continue;
+                boolean valid = e.isWeb()
+                        ? validateWebTile(e.label, e.url)
+                                == null
+                        : isValidPackageName(e.pkg);
+                if (valid && !seen.contains(e.key())) {
+                    seen.add(e.key());
+                    out.add(e);
+                }
+            }
+        }
+        return out.toArray(new TileEntry[0]);
+    }
+
+    /** Move one entry to a new position (drag reorder in
+     *  the configure screen). Out-of-range indexes are
+     *  clamped; the input array is not modified. */
+    public static TileEntry[] moveEntry(TileEntry[] entries,
+            int from, int to) {
+        java.util.List<TileEntry> list =
+                new java.util.ArrayList<>();
+        if (entries != null) {
+            for (TileEntry e : entries) list.add(e);
+        }
+        if (list.isEmpty()) return new TileEntry[0];
+        int f = Math.max(0, Math.min(from, list.size() - 1));
+        int t = Math.max(0, Math.min(to, list.size() - 1));
+        TileEntry moved = list.remove(f);
+        list.add(t, moved);
+        return list.toArray(new TileEntry[0]);
+    }
+
+    // ---- web tiles ----
+    // A web tile opens an https URL in the default
+    // browser. Only https is accepted; a bare host typed
+    // without a scheme is completed to https:// (the way
+    // browsers treat address-bar input), while an explicit
+    // non-https scheme is rejected with a reason the
+    // configure screen shows. Labels and URLs are user
+    // data: they stay on the device and never enter logs
+    // or diagnostic reports.
+
+    public static final int WEB_LABEL_MAX = 40;
+    public static final int WEB_URL_MAX = 2048;
+
+    /** Complete a bare host to an https URL; anything
+     *  with an explicit scheme is returned trimmed as-is
+     *  (validation then judges it). */
+    public static String normalizeWebUrl(String url) {
+        if (url == null) return "";
+        String u = url.trim();
+        if (u.isEmpty()) return u;
+        if (!u.contains("://")) return "https://" + u;
+        return u;
+    }
+
+    /** Host part of an https URL (with port when present),
+     *  or null when the URL has no usable host. */
+    public static String webHost(String url) {
+        String u = normalizeWebUrl(url);
+        if (!u.startsWith("https://")) return null;
+        String rest = u.substring("https://".length());
+        int end = rest.length();
+        for (char c : new char[] {'/', '?', '#'}) {
+            int i = rest.indexOf(c);
+            if (i >= 0 && i < end) end = i;
+        }
+        String authority = rest.substring(0, end);
+        if (authority.isEmpty() || authority.contains("@")) {
+            return null;
+        }
+        return authority;
+    }
+
+    /** Validate a web tile. Returns null when valid, else
+     *  a Japanese reason for the configure screen. */
+    public static String validateWebTile(String label,
+            String url) {
+        String name = label == null ? "" : label.trim();
+        if (name.isEmpty()) {
+            return "表示名を入力してください";
+        }
+        if (name.length() > WEB_LABEL_MAX) {
+            return "表示名は" + WEB_LABEL_MAX
+                    + "文字以内にしてください";
+        }
+        if (name.contains("\n") || name.contains("\r")) {
+            return "表示名に改行は使えません";
+        }
+        String raw = url == null ? "" : url.trim();
+        if (raw.isEmpty()) {
+            return "URLを入力してください";
+        }
+        if (raw.length() > WEB_URL_MAX) {
+            return "URLが長すぎます";
+        }
+        if (raw.contains(" ") || raw.contains("\t")
+                || raw.contains("\n")) {
+            return "URLに空白は使えません";
+        }
+        int schemeEnd = raw.indexOf("://");
+        if (schemeEnd > 0
+                && !"https".equalsIgnoreCase(
+                        raw.substring(0, schemeEnd))) {
+            return "httpsのURLだけ登録できます";
+        }
+        String host = webHost(raw);
+        if (host == null) {
+            return "URLのホストが読み取れません";
+        }
+        String hostOnly = host;
+        int colon = host.lastIndexOf(':');
+        if (colon > 0) {
+            String port = host.substring(colon + 1);
+            hostOnly = host.substring(0, colon);
+            if (!port.matches("[0-9]{1,5}")) {
+                return "URLのポートが不正です";
+            }
+        }
+        if (!hostOnly.matches(
+                "[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?"
+                + "(\\.[A-Za-z0-9]([A-Za-z0-9-]*"
+                + "[A-Za-z0-9])?)+")) {
+            return "URLのホストが不正です";
+        }
+        return null;
+    }
+
+    /** Default favicon location for a site, fetched from
+     *  the site itself (never a third-party service). */
+    public static String faviconIcoUrl(String pageUrl) {
+        String host = webHost(pageUrl);
+        return host == null ? null
+                : "https://" + host + "/favicon.ico";
+    }
+
+    /** Resolve a possibly-relative href against a page URL.
+     *  Only https results are returned; anything else
+     *  (http, data:, javascript:) yields null. */
+    public static String resolveHttpsUrl(String baseUrl,
+            String href) {
+        if (href == null) return null;
+        String h = href.trim();
+        if (h.isEmpty()) return null;
+        String host = webHost(baseUrl);
+        if (host == null) return null;
+        String out;
+        if (h.startsWith("https://")) {
+            out = h;
+        } else if (h.startsWith("//")) {
+            out = "https:" + h;
+        } else if (h.startsWith("/")) {
+            out = "https://" + host + h;
+        } else if (h.contains("://")
+                || h.matches("^[A-Za-z][A-Za-z0-9+.-]*:.*")) {
+            return null;
+        } else {
+            String base = normalizeWebUrl(baseUrl);
+            int slash = base.lastIndexOf('/');
+            String dir = slash > "https://".length()
+                    ? base.substring(0, slash + 1)
+                    : "https://" + host + "/";
+            out = dir + h;
+        }
+        return webHost(out) == null ? null : out;
+    }
+
+    /** Favicon URL declared by a page's HTML
+     *  (<link rel="icon" href="...">, shortcut icon and
+     *  apple-touch-icon as fallbacks), resolved to an
+     *  https URL on whatever host the page names. Null
+     *  when the page declares none we can use. */
+    public static String parseFaviconHref(String html,
+            String pageUrl) {
+        if (html == null) return null;
+        String[] relPriority = {"icon", "shortcut icon",
+                "apple-touch-icon", "apple-touch-icon-precomposed"};
+        Matcher links = Pattern.compile(
+                "<link\\b[^>]*>", Pattern.CASE_INSENSITIVE)
+                .matcher(html);
+        java.util.Map<String, String> byRel =
+                new java.util.HashMap<>();
+        while (links.find()) {
+            String tag = links.group();
+            String rel = htmlAttr(tag, "rel");
+            String href = htmlAttr(tag, "href");
+            if (rel == null || href == null) continue;
+            String key = rel.trim().toLowerCase(
+                    java.util.Locale.ROOT);
+            if (!byRel.containsKey(key)) {
+                byRel.put(key, href);
+            }
+        }
+        for (String rel : relPriority) {
+            String resolved = resolveHttpsUrl(
+                    pageUrl, byRel.get(rel));
+            if (resolved != null) return resolved;
+        }
+        return null;
+    }
+
+    private static String htmlAttr(String tag, String name) {
+        Matcher m = Pattern.compile(
+                "\\b" + name + "\\s*=\\s*(?:\"([^\"]*)\""
+                + "|'([^']*)'|([^\\s>]+))",
+                Pattern.CASE_INSENSITIVE).matcher(tag);
+        if (!m.find()) return null;
+        for (int g = 1; g <= 3; g++) {
+            if (m.group(g) != null) {
+                return m.group(g).replace("&amp;", "&");
+            }
+        }
+        return null;
+    }
+
+    /** Best image inside an .ico file: returns
+     *  {offset, length, isPng(1/0), widthPx} for the
+     *  largest entry up to 128px (or the smallest above
+     *  that), or null when the bytes are not an icon.
+     *  Android's BitmapFactory cannot decode .ico, so the
+     *  support layer extracts the embedded PNG/BMP. */
+    public static int[] icoBestEntry(byte[] ico) {
+        if (ico == null || ico.length < 6) return null;
+        int reserved = u16le(ico, 0);
+        int type = u16le(ico, 2);
+        int count = u16le(ico, 4);
+        if (reserved != 0 || (type != 1 && type != 2)
+                || count <= 0 || count > 64) {
+            return null;
+        }
+        int[] best = null;
+        for (int i = 0; i < count; i++) {
+            int dir = 6 + i * 16;
+            if (dir + 16 > ico.length) break;
+            int width = ico[dir] & 0xFF;
+            if (width == 0) width = 256;
+            long length = u32le(ico, dir + 8);
+            long offset = u32le(ico, dir + 12);
+            if (length <= 0 || offset < 0
+                    || offset + length > ico.length) {
+                continue;
+            }
+            int isPng = length >= 8
+                    && (ico[(int) offset] & 0xFF) == 0x89
+                    && ico[(int) offset + 1] == 'P'
+                    && ico[(int) offset + 2] == 'N'
+                    && ico[(int) offset + 3] == 'G' ? 1 : 0;
+            int[] entry = {(int) offset, (int) length,
+                    isPng, width};
+            if (best == null
+                    || (width <= 128 && width > best[3])
+                    || (best[3] > 128 && width < best[3])) {
+                best = entry;
+            }
+        }
+        return best;
+    }
+
+    private static int u16le(byte[] b, int off) {
+        return (b[off] & 0xFF) | ((b[off + 1] & 0xFF) << 8);
+    }
+
+    private static long u32le(byte[] b, int off) {
+        return (b[off] & 0xFFL)
+                | ((b[off + 1] & 0xFFL) << 8)
+                | ((b[off + 2] & 0xFFL) << 16)
+                | ((b[off + 3] & 0xFFL) << 24);
     }
 
     /** Well-formed Android package name (dot-separated
@@ -283,7 +631,11 @@ public final class Logic {
         return PREF_SHORTCUT_CONFIG_PREFIX + appWidgetId;
     }
 
-    /** Serialise one shortcut config for prefs. */
+    /** Serialise one shortcut config for prefs. The
+     *  entries array (apps and websites in display order)
+     *  is authoritative; tiles repeats the app packages so
+     *  an older version reading this config still shows
+     *  the app tiles instead of an empty grid. */
     public static String shortcutConfigToJson(
             ShortcutConfig config) {
         ShortcutConfig c = config == null
@@ -298,6 +650,22 @@ public final class Logic {
             b.append('"').append(jsonEscape(c.tiles[i]))
                     .append('"');
         }
+        b.append("],\"entries\":[");
+        for (int i = 0; i < c.entries.length; i++) {
+            TileEntry e = c.entries[i];
+            if (i > 0) b.append(',');
+            if (e.isWeb()) {
+                b.append("{\"kind\":\"web\",\"label\":\"")
+                        .append(jsonEscape(e.label))
+                        .append("\",\"url\":\"")
+                        .append(jsonEscape(e.url))
+                        .append("\"}");
+            } else {
+                b.append("{\"kind\":\"app\",\"pkg\":\"")
+                        .append(jsonEscape(e.pkg))
+                        .append("\"}");
+            }
+        }
         return b.append("]}").toString();
     }
 
@@ -305,19 +673,90 @@ public final class Logic {
      *  empty / garbage yields no tiles (the support layer
      *  substitutes the default tiles for a fresh instance)
      *  and the default count. An explicitly empty tile list
-     *  stays empty — the user unchecked everything. */
+     *  stays empty — the user unchecked everything.
+     *  Configs stored before web tiles existed have only
+     *  the tiles array; those packages become app entries
+     *  in their stored order (migration). */
     public static ShortcutConfig shortcutConfigFromJson(
             String json) {
         if (json == null || json.trim().isEmpty()) {
             return new ShortcutConfig(new String[0],
                     TILE_COUNT_DEFAULT);
         }
-        String[] tiles = jsonStringArray(json, "tiles");
         long tileCount = jsonLong(json, "tileCount");
+        int count = tileCount < 0 ? TILE_COUNT_DEFAULT
+                : (int) tileCount;
+        TileEntry[] entries = parseEntries(json);
+        if (entries != null) {
+            return new ShortcutConfig(entries, count);
+        }
+        String[] tiles = jsonStringArray(json, "tiles");
         return new ShortcutConfig(
-                tiles == null ? new String[0] : tiles,
-                tileCount < 0 ? TILE_COUNT_DEFAULT
-                        : (int) tileCount);
+                tiles == null ? new String[0] : tiles, count);
+    }
+
+    /** The entries array of a stored config, or null when
+     *  absent (a pre-web-tile config). Invalid entries are
+     *  dropped by normalisation, not here. */
+    private static TileEntry[] parseEntries(String json) {
+        int key = json.indexOf("\"entries\"");
+        if (key < 0) return null;
+        int i = skipJsonWs(json, key + "\"entries\"".length());
+        if (i >= json.length() || json.charAt(i) != ':') {
+            return null;
+        }
+        i = skipJsonWs(json, i + 1);
+        if (i >= json.length() || json.charAt(i) != '[') {
+            return null;
+        }
+        java.util.List<TileEntry> out =
+                new java.util.ArrayList<>();
+        i++;
+        while (i < json.length()) {
+            i = skipJsonWs(json, i);
+            if (i >= json.length()) return null;
+            char c = json.charAt(i);
+            if (c == ']') {
+                return out.toArray(new TileEntry[0]);
+            }
+            if (c == ',') { i++; continue; }
+            if (c != '{') return null;
+            int end = jsonObjectEnd(json, i);
+            if (end < 0) return null;
+            String obj = json.substring(i, end + 1);
+            String kind = jsonString(obj, "kind");
+            if (TileEntry.KIND_WEB.equals(kind)) {
+                out.add(TileEntry.web(
+                        jsonString(obj, "label"),
+                        jsonString(obj, "url")));
+            } else {
+                out.add(TileEntry.app(
+                        jsonString(obj, "pkg")));
+            }
+            i = end + 1;
+        }
+        return null;
+    }
+
+    /** Index of the closing brace of the JSON object
+     *  starting at start, honouring quoted strings. */
+    private static int jsonObjectEnd(String json, int start) {
+        int depth = 0;
+        boolean inString = false;
+        for (int i = start; i < json.length(); i++) {
+            char c = json.charAt(i);
+            if (inString) {
+                if (c == '\\') i++;
+                else if (c == '"') inString = false;
+            } else if (c == '"') {
+                inString = true;
+            } else if (c == '{') {
+                depth++;
+            } else if (c == '}') {
+                if (--depth == 0) return i;
+            }
+        }
+        return -1;
     }
 
     /** Widget size in the current orientation from the

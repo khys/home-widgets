@@ -77,6 +77,9 @@ final class ShortcutWidgetSupport {
         prefs(ctx).edit().putString(
                 Logic.shortcutConfigPrefKey(appWidgetId),
                 Logic.shortcutConfigToJson(config)).apply();
+        // Web tiles: fetch favicons in the background;
+        // the widget redraws when they land.
+        FaviconSupport.ensureFaviconsAsync(ctx, config);
     }
 
     static void deleteConfig(Context ctx, int appWidgetId) {
@@ -169,38 +172,68 @@ final class ShortcutWidgetSupport {
         ShortcutGlanceWidgetKt.updateShortcutWidgetsAsync(ctx);
     }
 
-    /** One resolved tile: package, label, icon bitmap. */
+    /** One resolved tile: an app (package + its label)
+     *  or a website (URL + the user's display label).
+     *  key() is the click identity; for web tiles it
+     *  holds the URL and is never logged. */
     static final class Tile {
-        public final String pkg;
+        public final Logic.TileEntry entry;
         public final String label;
-        Tile(String pkg, String label) {
-            this.pkg = pkg;
+        Tile(Logic.TileEntry entry, String label) {
+            this.entry = entry;
             this.label = label;
+        }
+        public boolean isWeb() {
+            return entry.isWeb();
+        }
+        public String key() {
+            return entry.key();
         }
     }
 
-    /** Configured tiles resolved against installed apps:
-     *  a tile whose app is gone (or has no launcher entry)
-     *  is skipped, the rest keep config order. */
+    /** Configured tiles resolved for rendering, in config
+     *  order with apps and websites mixed: an app tile
+     *  whose app is gone (or has no launcher entry) is
+     *  skipped; web tiles always resolve. Missing
+     *  favicons are fetched in the background. */
     static List<Tile> resolveTiles(Context ctx,
             Logic.ShortcutConfig config) {
         List<Tile> out = new ArrayList<>();
         PackageManager pm = ctx.getPackageManager();
-        for (String pkg : config.tiles) {
+        for (Logic.TileEntry entry : config.entries) {
+            if (entry.isWeb()) {
+                out.add(new Tile(entry, entry.label));
+                continue;
+            }
             try {
-                if (pm.getLaunchIntentForPackage(pkg)
+                if (pm.getLaunchIntentForPackage(entry.pkg)
                         == null) {
                     continue;
                 }
                 CharSequence label = pm.getApplicationLabel(
-                        pm.getApplicationInfo(pkg, 0));
-                out.add(new Tile(pkg, label == null
-                        ? pkg : label.toString()));
+                        pm.getApplicationInfo(entry.pkg, 0));
+                out.add(new Tile(entry, label == null
+                        ? entry.pkg : label.toString()));
             } catch (Exception e) {
                 // Uninstalled since it was chosen: skip.
             }
         }
+        FaviconSupport.ensureFaviconsAsync(ctx, config);
         return out;
+    }
+
+    /** Icon bitmap for one tile: the app's launcher icon,
+     *  or the cached favicon for a web tile (globe
+     *  fallback until/unless the fetch lands). */
+    static Bitmap tileIconBitmap(Context ctx, Tile tile,
+            int edgePx) {
+        if (tile.isWeb()) {
+            Bitmap favicon = FaviconSupport.cachedIcon(
+                    ctx, tile.entry.url, edgePx);
+            return favicon != null ? roundedIcon(favicon)
+                    : FaviconSupport.globeIcon(edgePx);
+        }
+        return tileIconBitmap(ctx, tile.entry.pkg, edgePx);
     }
 
     /** Icon bitmap for a tile app: its own launcher icon
@@ -245,8 +278,18 @@ final class ShortcutWidgetSupport {
 
     // ---- click handling ----
 
+    /** Tile tap by click key ("app:<pkg>" or
+     *  "web:<url>"). The log records the outcome and
+     *  tile kind only — never the package, URL or
+     *  label. */
     static void handleClick(Context ctx, int appWidgetId,
-            String pkg) {
+            String key) {
+        if (key != null && key.startsWith("web:")) {
+            openWebTile(ctx, key.substring(4));
+            return;
+        }
+        String pkg = key != null && key.startsWith("app:")
+                ? key.substring(4) : key;
         if (!Logic.isValidPackageName(pkg)) {
             WidgetLog.log(ctx, "widget",
                     "shortcut click unknown tile");
@@ -273,6 +316,38 @@ final class ShortcutWidgetSupport {
                         + " via=widget");
         if (error != null) {
             Toast.makeText(ctx, "アプリを開けませんでした",
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
+    /** Open a web tile in the default browser. The URL
+     *  was validated https-only at save time; re-check
+     *  here so a stale or edited config cannot open
+     *  anything else. */
+    private static void openWebTile(Context ctx, String url) {
+        if (Logic.validateWebTile("web", url) != null) {
+            WidgetLog.log(ctx, "widget",
+                    "shortcut web open fail invalid"
+                            + " via=widget");
+            Toast.makeText(ctx,
+                    "このURLは開けません",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        Intent intent = new Intent(Intent.ACTION_VIEW,
+                android.net.Uri.parse(
+                        Logic.normalizeWebUrl(url)))
+                .addCategory(Intent.CATEGORY_BROWSABLE)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        String error = launch(ctx, intent);
+        WidgetLog.log(ctx, "widget",
+                "shortcut web open "
+                        + (error == null ? "ok"
+                                : "fail " + error)
+                        + " via=widget");
+        if (error != null) {
+            Toast.makeText(ctx,
+                    "ブラウザを開けませんでした",
                     Toast.LENGTH_LONG).show();
         }
     }

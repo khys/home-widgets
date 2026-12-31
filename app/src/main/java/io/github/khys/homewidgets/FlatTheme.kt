@@ -57,6 +57,7 @@ object FlatColors {
     val Background = Color(0xFFF7F8FA)
     val Surface = Color.White
     val SecondaryFill = Color(0xFFF2F4F6)
+    val ErrorRed = Color(0xFFB3261E)
 }
 
 private val FlatColorScheme = lightColorScheme(
@@ -279,6 +280,7 @@ fun FlatTextField(
     hint: String,
     modifier: Modifier = Modifier,
     numeric: Boolean = false,
+    uri: Boolean = false,
 ) {
     OutlinedTextField(
         value = value,
@@ -298,6 +300,11 @@ fun FlatTextField(
         keyboardOptions = if (numeric) {
             androidx.compose.foundation.text.KeyboardOptions(
                 keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal,
+            )
+        } else if (uri) {
+            androidx.compose.foundation.text.KeyboardOptions(
+                keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri,
+                autoCorrectEnabled = false,
             )
         } else {
             androidx.compose.foundation.text.KeyboardOptions.Default

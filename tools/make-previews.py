@@ -190,7 +190,7 @@ def preview_main():
         [x * S, y * S, (x + w) * S, (y + card_h) * S],
         11 * S, outline=BORDER, width=S)
     y += card_h + 16
-    ver = "ホームウィジェット v0.4"
+    ver = "ホームウィジェット v0.5"
     tw = d.textlength(ver, font=font(12)) / S
     d.text(((320 - tw) / 2 * S, y * S), ver, font=font(12),
            fill=MUTED)
@@ -240,12 +240,27 @@ def preview_calendar_config():
 
 
 def preview_shortcut_config():
+    # Worst case: 320dp, font 1.3x, long selected labels
+    # (app + web mixed), long URL in the add form, error
+    # line shown. Dimension check, not a render proof.
     img, d, y = screen_canvas("アプリショートカット設定",
-                              760)
+                              1260)
     x, w = 14, 320 - 28
     inner_x, inner_w = x + 16, w - 32
     y += 6 + 10
-    cy = y + 14
+
+    def card_top(y):
+        return y + 14
+
+    def card_done(y, cy):
+        card_h = cy - y + 14
+        d.rounded_rectangle(
+            [x * S, y * S, (x + w) * S, (y + card_h) * S],
+            11 * S, outline=BORDER, width=S)
+        return y + card_h + 12
+
+    # 表示する個数
+    cy = card_top(y)
     cy += text_block(d, inner_x, cy, "表示する個数", 17,
                      INK, inner_w, bold=True) + 4
     cy += text_block(
@@ -263,27 +278,114 @@ def preview_shortcut_config():
     button(d, inner_x + inner_w - 64, cy, 64, "＋",
            primary=False)
     cy += 48
-    card_h = cy - y + 14
-    d.rounded_rectangle(
-        [x * S, y * S, (x + w) * S, (y + card_h) * S],
-        11 * S, outline=BORDER, width=S)
-    y += card_h + 12
-    cy = y + 14
-    cy += text_block(d, inner_x, cy, "表示するアプリ", 17,
-                     INK, inner_w, bold=True) + 4
-    cy += text_block(d, inner_x, cy,
-                     "12個のアプリを選択中（選んだ順に表示）",
-                     12, MUTED, inner_w)
-    apps = [
-        ("カレンダー", True), ("とても長い名前のアプリ"
-         "ケーション（ベータ版）", True),
-        ("ブラウザ", False),
-        ("Super Long Application Name For Testing",
-         True),
-        ("マップ", False), ("メール", True),
-    ]
+    y = card_done(y, cy)
+
     colors = [(57, 73, 171), (0, 137, 123), (244, 81, 30),
               (94, 53, 177), (67, 160, 71), (216, 27, 96)]
+
+    def ellipsize(text, fnt, max_w_dp):
+        t = text
+        while d.textlength(t, font=fnt) > max_w_dp * S \
+                and len(t) > 1:
+            t = t[:-2] + "…"
+        return t
+
+    # 選択中のタイル (app + web mixed, long labels)
+    cy = card_top(y)
+    cy += text_block(d, inner_x, cy, "選択中のタイル", 17,
+                     INK, inner_w, bold=True) + 4
+    cy += text_block(
+        d, inner_x, cy,
+        "4個を選択中（この順に表示。長押しドラッグで並び替え）",
+        12, MUTED, inner_w) + 6
+    selected = [
+        ("カレンダー", "アプリ", False),
+        ("とても長い表示名のWebサイトタイルです",
+         "Webサイト", True),
+        ("Super Long Application Name", "アプリ", False),
+        ("天気", "Webサイト", True),
+    ]
+    for i, (name, kind, is_web) in enumerate(selected):
+        row_h = 52
+        d.rounded_rectangle(
+            [inner_x * S, cy * S,
+             (inner_x + inner_w) * S, (cy + row_h) * S],
+            9 * S, outline=BORDER, width=S)
+        d.text(((inner_x + 10) * S, (cy + 14) * S), "≡",
+               font=font(18), fill=MUTED)
+        ix = inner_x + 34
+        if is_web:
+            # Globe fallback icon.
+            d.ellipse([ix * S, (cy + 8) * S,
+                       (ix + 36) * S, (cy + 44) * S],
+                      fill=(46, 74, 95),
+                      outline=(159, 216, 239), width=S)
+            d.line([(ix * S, (cy + 26) * S),
+                    ((ix + 36) * S, (cy + 26) * S)],
+                   fill=(159, 216, 239), width=S)
+            d.ellipse([(ix + 10) * S, (cy + 8) * S,
+                       (ix + 26) * S, (cy + 44) * S],
+                      outline=(159, 216, 239), width=S)
+        else:
+            d.rounded_rectangle(
+                [ix * S, (cy + 8) * S,
+                 (ix + 36) * S, (cy + 44) * S],
+                8 * S, fill=colors[i % len(colors)])
+        name_x = ix + 46
+        name_w = inner_w - (name_x - inner_x) - 44
+        d.text((name_x * S, (cy + 6) * S),
+               ellipsize(name, font(15), name_w),
+               font=font(15), fill=INK)
+        d.text((name_x * S, (cy + 6 + 15 * FS + 2) * S),
+               kind, font=font(12), fill=MUTED)
+        d.text(((inner_x + inner_w - 40) * S,
+                (cy + 16) * S), "削除",
+               font=font(14), fill=(179, 38, 30))
+        cy += row_h + 6
+    y = card_done(y, cy - 6)
+
+    # Webサイトを追加 (long label + long URL + error)
+    cy = card_top(y)
+    cy += text_block(d, inner_x, cy, "Webサイトを追加", 17,
+                     INK, inner_w, bold=True) + 4
+    cy += text_block(
+        d, inner_x, cy,
+        "タップでブラウザを開くタイルです。"
+        "httpsのURLだけ登録できます。",
+        12, MUTED, inner_w) + 6
+    for value in [
+            "とても長い表示名のWebサイトタイルです",
+            "https://very-long-subdomain.example.com"
+            "/some/long/path?query=abcdefghij"]:
+        d.rounded_rectangle(
+            [inner_x * S, cy * S,
+             (inner_x + inner_w) * S, (cy + 52) * S],
+            9 * S, outline=BORDER, width=S)
+        d.text(((inner_x + 12) * S, (cy + 14) * S),
+               ellipsize(value, font(15), inner_w - 24),
+               font=font(15), fill=INK)
+        cy += 52 + 12
+    cy += text_block(d, inner_x, cy,
+                     "httpsのURLだけ登録できます",
+                     13, (179, 38, 30), inner_w) + 4
+    cy += button(d, inner_x, cy, inner_w,
+                 "Webサイトを追加", primary=False)
+    y = card_done(y, cy)
+
+    # 表示するアプリ
+    cy = card_top(y)
+    cy += text_block(d, inner_x, cy, "表示するアプリ", 17,
+                     INK, inner_w, bold=True) + 4
+    cy += text_block(
+        d, inner_x, cy,
+        "チェックした順に、選択中のタイルの末尾へ追加されます",
+        12, MUTED, inner_w)
+    apps = [
+        ("カレンダー", True),
+        ("とても長い名前のアプリケーション（ベータ版）",
+         False),
+        ("ブラウザ", False),
+    ]
     for i, (name, checked) in enumerate(apps):
         row_y = cy + 6
         d.rounded_rectangle(
@@ -307,11 +409,8 @@ def preview_shortcut_config():
                    font=font(13, bold=True),
                    fill=(255, 255, 255))
         cy += max(36, len(lines) * 15 * FS) + 12
-    card_h = cy - y + 14
-    d.rounded_rectangle(
-        [x * S, y * S, (x + w) * S, (y + card_h) * S],
-        11 * S, outline=BORDER, width=S)
-    y += card_h + 12
+    y = card_done(y, cy)
+
     y += button(d, x, y, w, "保存") + 10
     y += button(d, x, y, w, "キャンセル", primary=False)
     img.save(os.path.join(
@@ -471,7 +570,9 @@ def draw_shortcut_widget(d, x, y, w_dp, h_dp, tiles,
     cell_h = (h_dp - 2 * pad) / rows
     colors = [(57, 73, 171), (0, 137, 123), (244, 81, 30),
               (94, 53, 177), (67, 160, 71), (216, 27, 96)]
-    for i, label in enumerate(tiles):
+    for i, tile in enumerate(tiles):
+        label, is_web = tile if isinstance(tile, tuple) \
+            else (tile, False)
         cx = x + pad + (i % columns) * cell_w + 3
         cy = y + pad + (i // columns) * cell_h + 3
         tw, th = cell_w - 6, cell_h - 6
@@ -480,12 +581,30 @@ def draw_shortcut_widget(d, x, y, w_dp, h_dp, tiles,
                             fill=TILE_BG,
                             outline=(58, 64, 74), width=S)
         icon = 30
-        d.rounded_rectangle(
-            [(cx + tw / 2 - icon / 2) * S,
-             (cy + th / 2 - icon / 2 - 9) * S,
-             (cx + tw / 2 + icon / 2) * S,
-             (cy + th / 2 + icon / 2 - 9) * S],
-            7 * S, fill=colors[i % len(colors)])
+        if is_web:
+            # Globe fallback (favicon not fetched).
+            gx, gy = cx + tw / 2, cy + th / 2 - 9
+            d.ellipse([(gx - icon / 2) * S,
+                       (gy - icon / 2) * S,
+                       (gx + icon / 2) * S,
+                       (gy + icon / 2) * S],
+                      fill=(46, 74, 95),
+                      outline=(159, 216, 239), width=S)
+            d.line([((gx - icon / 2) * S, gy * S),
+                    ((gx + icon / 2) * S, gy * S)],
+                   fill=(159, 216, 239), width=S)
+            d.ellipse([(gx - icon / 4) * S,
+                       (gy - icon / 2) * S,
+                       (gx + icon / 4) * S,
+                       (gy + icon / 2) * S],
+                      outline=(159, 216, 239), width=S)
+        else:
+            d.rounded_rectangle(
+                [(cx + tw / 2 - icon / 2) * S,
+                 (cy + th / 2 - icon / 2 - 9) * S,
+                 (cx + tw / 2 + icon / 2) * S,
+                 (cy + th / 2 + icon / 2 - 9) * S],
+                7 * S, fill=colors[i % len(colors)])
         fnt = font(11, scale=FS)
         t = label
         while d.textlength(t, font=fnt) > (tw - 8) * S \
@@ -504,14 +623,17 @@ def preview_shortcut_widget():
     # 2x2 default placement, long labels, 1.3x font.
     draw_shortcut_widget(
         d, 8, 8, 170, 170,
-        ["カレンダー", "とても長い名前のアプリ",
-         "Super Long App Name", "メール"], 2)
+        ["カレンダー",
+         ("とても長い表示名のWebサイト", True),
+         "Super Long App Name",
+         ("天気予報サイト", True)], 2)
     # Wide/tall: 12 tiles, 4 columns.
     draw_shortcut_widget(
         d, 186, 8, 340, 260,
-        ["カレンダー", "ブラウザ", "マップ", "メール",
-         "メッセージ", "写真", "時計", "天気",
-         "メモ", "音楽", "ファイル", "設定"], 4)
+        ["カレンダー", ("ニュース", True), "マップ",
+         "メール", "メッセージ", ("天気", True),
+         "時計", "メモ", "音楽", ("時刻表", True),
+         "ファイル", "設定"], 4)
     img.save(os.path.join(OUT, "shortcut-widget-worst.png"))
     print("shortcut-widget-worst.png")
 
