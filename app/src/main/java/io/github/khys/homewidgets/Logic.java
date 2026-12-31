@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
 public final class Logic {
     private Logic() {}
 
-    public static final String APP_VERSION = "0.7";
+    public static final String APP_VERSION = "0.8";
 
     /** Top-bar height shared by every screen. */
     public static final int BAR_HEIGHT_DP = 48;
@@ -233,11 +233,37 @@ public final class Logic {
     public static final String PREF_SHORTCUT_CONFIG_PREFIX =
             "shortcut-config-";
 
+    /** Longest short name (省略名) one tile may carry.
+     *  The tile label is one line at 11sp, so anything
+     *  much beyond this only ellipsises on the widget;
+     *  20 still leaves room for a name longer than the
+     *  cell, e.g. to tell two similar apps apart. */
+    public static final int SHORT_NAME_MAX = 20;
+
+    /** Short name cleaned for storage: trimmed, line
+     *  breaks removed, capped at SHORT_NAME_MAX.
+     *  Empty means "use the original name". The short
+     *  name is user text: it stays on the device and
+     *  never enters logs or diagnostic reports. */
+    public static String normalizeShortName(String name) {
+        if (name == null) return "";
+        String cleaned = name.replace('\n', ' ')
+                .replace('\r', ' ').trim();
+        if (cleaned.length() > SHORT_NAME_MAX) {
+            cleaned = cleaned.substring(0, SHORT_NAME_MAX)
+                    .trim();
+        }
+        return cleaned;
+    }
+
     /** One tile in the grid: an app launch or a website.
      *  App tiles carry a package name; web tiles carry a
      *  display label and an https URL. Both kinds share
      *  one ordered list, so apps and websites mix in the
-     *  same grid in the order the user chose. */
+     *  same grid in the order the user chose. Either kind
+     *  may carry a short name (省略名) the user set in
+     *  the configure screen; empty keeps the original
+     *  name (app label / web display label). */
     public static final class TileEntry {
         public static final String KIND_APP = "app";
         public static final String KIND_WEB = "web";
@@ -245,19 +271,44 @@ public final class Logic {
         public final String pkg;
         public final String label;
         public final String url;
+        public final String shortName;
         private TileEntry(String kind, String pkg,
-                String label, String url) {
+                String label, String url, String shortName) {
             this.kind = kind;
             this.pkg = pkg == null ? "" : pkg;
             this.label = label == null ? "" : label.trim();
             this.url = url == null ? "" : url.trim();
+            this.shortName = normalizeShortName(shortName);
         }
         public static TileEntry app(String pkg) {
-            return new TileEntry(KIND_APP, pkg, "", "");
+            return new TileEntry(KIND_APP, pkg, "", "", "");
+        }
+        public static TileEntry app(String pkg,
+                String shortName) {
+            return new TileEntry(KIND_APP, pkg, "", "",
+                    shortName);
         }
         public static TileEntry web(String label, String url) {
             return new TileEntry(KIND_WEB, "", label,
-                    normalizeWebUrl(url));
+                    normalizeWebUrl(url), "");
+        }
+        public static TileEntry web(String label, String url,
+                String shortName) {
+            return new TileEntry(KIND_WEB, "", label,
+                    normalizeWebUrl(url), shortName);
+        }
+        /** Copy with a different short name (empty clears
+         *  it back to the original name). */
+        public TileEntry withShortName(String name) {
+            return new TileEntry(kind, pkg, label, url, name);
+        }
+        /** Name the widget shows: the short name when set,
+         *  else the original name the caller resolved. */
+        public String displayLabel(String originalLabel) {
+            return shortName.isEmpty()
+                    ? (originalLabel == null ? ""
+                            : originalLabel)
+                    : shortName;
         }
         public boolean isWeb() {
             return KIND_WEB.equals(kind);
@@ -272,16 +323,25 @@ public final class Logic {
     /** One shortcut widget instance's configuration.
      *  entries is the ordered tile list (apps and websites
      *  mixed); tiles keeps the app packages only, for the
-     *  stored-format fallback older versions can read. */
+     *  stored-format fallback older versions can read.
+     *  showNames is this placement's name-display switch:
+     *  off renders icon-only tiles. It defaults on, so
+     *  configs stored before the switch existed keep
+     *  showing names. */
     public static final class ShortcutConfig {
         public final TileEntry[] entries;
         public final String[] tiles;
         public final int tileCount;
+        public final boolean showNames;
         public ShortcutConfig(String[] tiles, int tileCount) {
-            this(entriesFromPackages(tiles), tileCount);
+            this(entriesFromPackages(tiles), tileCount, true);
         }
         public ShortcutConfig(TileEntry[] entries,
                 int tileCount) {
+            this(entries, tileCount, true);
+        }
+        public ShortcutConfig(TileEntry[] entries,
+                int tileCount, boolean showNames) {
             this.entries = normalizeEntries(entries);
             java.util.List<String> pkgs =
                     new java.util.ArrayList<>();
@@ -290,11 +350,21 @@ public final class Logic {
             }
             this.tiles = pkgs.toArray(new String[0]);
             this.tileCount = normalizeTileCount(tileCount);
+            this.showNames = showNames;
         }
         public int webTileCount() {
             int n = 0;
             for (TileEntry e : entries) {
                 if (e.isWeb()) n++;
+            }
+            return n;
+        }
+        /** Tiles carrying a short name (aggregate only;
+         *  the names themselves are never logged). */
+        public int shortNameCount() {
+            int n = 0;
+            for (TileEntry e : entries) {
+                if (!e.shortName.isEmpty()) n++;
             }
             return n;
         }
@@ -699,7 +769,10 @@ public final class Logic {
      *  entries array (apps and websites in display order)
      *  is authoritative; tiles repeats the app packages so
      *  an older version reading this config still shows
-     *  the app tiles instead of an empty grid. */
+     *  the app tiles instead of an empty grid. The short
+     *  name ("short", only when set) and showNames are
+     *  fields older versions simply ignore: they keep
+     *  showing the original names. */
     public static String shortcutConfigToJson(
             ShortcutConfig config) {
         ShortcutConfig c = config == null
@@ -708,6 +781,8 @@ public final class Logic {
                 : config;
         StringBuilder b = new StringBuilder();
         b.append("{\"tileCount\":").append(c.tileCount)
+                .append(",\"showNames\":")
+                .append(c.showNames)
                 .append(",\"tiles\":[");
         for (int i = 0; i < c.tiles.length; i++) {
             if (i > 0) b.append(',');
@@ -723,14 +798,34 @@ public final class Logic {
                         .append(jsonEscape(e.label))
                         .append("\",\"url\":\"")
                         .append(jsonEscape(e.url))
-                        .append("\"}");
+                        .append('"');
             } else {
                 b.append("{\"kind\":\"app\",\"pkg\":\"")
                         .append(jsonEscape(e.pkg))
-                        .append("\"}");
+                        .append('"');
             }
+            if (!e.shortName.isEmpty()) {
+                b.append(",\"short\":\"")
+                        .append(jsonEscape(e.shortName))
+                        .append('"');
+            }
+            b.append('}');
         }
         return b.append("]}").toString();
+    }
+
+    /** Read a boolean field from flat JSON. Returns null
+     *  when absent or not a boolean, so callers can apply
+     *  their own default (showNames defaults on). */
+    public static Boolean jsonBoolean(String json,
+            String field) {
+        if (json == null || field == null) return null;
+        Matcher m = Pattern.compile(
+                "\"" + Pattern.quote(field)
+                        + "\"\\s*:\\s*(true|false)")
+                .matcher(json);
+        if (!m.find()) return null;
+        return Boolean.valueOf(m.group(1));
     }
 
     /** Parse a stored shortcut config. Tolerant: null /
@@ -740,7 +835,10 @@ public final class Logic {
      *  stays empty — the user unchecked everything.
      *  Configs stored before web tiles existed have only
      *  the tiles array; those packages become app entries
-     *  in their stored order (migration). */
+     *  in their stored order (migration). Configs stored
+     *  before short names / the name switch have neither
+     *  field: short names read as empty (original name)
+     *  and showNames defaults on. */
     public static ShortcutConfig shortcutConfigFromJson(
             String json) {
         if (json == null || json.trim().isEmpty()) {
@@ -750,13 +848,17 @@ public final class Logic {
         long tileCount = jsonLong(json, "tileCount");
         int count = tileCount < 0 ? TILE_COUNT_DEFAULT
                 : (int) tileCount;
+        Boolean showNames = jsonBoolean(json, "showNames");
+        boolean names = showNames == null || showNames;
         TileEntry[] entries = parseEntries(json);
         if (entries != null) {
-            return new ShortcutConfig(entries, count);
+            return new ShortcutConfig(entries, count, names);
         }
         String[] tiles = jsonStringArray(json, "tiles");
         return new ShortcutConfig(
-                tiles == null ? new String[0] : tiles, count);
+                entriesFromPackages(
+                        tiles == null ? new String[0] : tiles),
+                count, names);
     }
 
     /** The entries array of a stored config, or null when
@@ -789,13 +891,16 @@ public final class Logic {
             if (end < 0) return null;
             String obj = json.substring(i, end + 1);
             String kind = jsonString(obj, "kind");
+            String shortName = jsonString(obj, "short");
             if (TileEntry.KIND_WEB.equals(kind)) {
                 out.add(TileEntry.web(
                         jsonString(obj, "label"),
-                        jsonString(obj, "url")));
+                        jsonString(obj, "url"),
+                        shortName));
             } else {
                 out.add(TileEntry.app(
-                        jsonString(obj, "pkg")));
+                        jsonString(obj, "pkg"),
+                        shortName));
             }
             i = end + 1;
         }

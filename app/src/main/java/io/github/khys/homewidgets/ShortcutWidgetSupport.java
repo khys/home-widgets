@@ -217,7 +217,8 @@ final class ShortcutWidgetSupport {
         PackageManager pm = ctx.getPackageManager();
         for (Logic.TileEntry entry : config.entries) {
             if (entry.isWeb()) {
-                out.add(new Tile(entry, entry.label));
+                out.add(new Tile(entry,
+                        entry.displayLabel(entry.label)));
                 continue;
             }
             try {
@@ -227,8 +228,9 @@ final class ShortcutWidgetSupport {
                 }
                 CharSequence label = pm.getApplicationLabel(
                         pm.getApplicationInfo(entry.pkg, 0));
-                out.add(new Tile(entry, label == null
-                        ? entry.pkg : label.toString()));
+                out.add(new Tile(entry, entry.displayLabel(
+                        label == null ? entry.pkg
+                                : label.toString())));
             } catch (Exception e) {
                 // Uninstalled since it was chosen: skip.
             }

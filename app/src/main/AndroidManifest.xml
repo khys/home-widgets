@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- versionCode 7 / versionName 0.7 — keep in sync with app/build.gradle -->
+<!-- versionCode 8 / versionName 0.8 — keep in sync with app/build.gradle -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
     <!-- Diagnostic report sending. -->

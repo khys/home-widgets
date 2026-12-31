@@ -72,6 +72,11 @@ import kotlin.math.roundToInt
  * カタカナ/ひらがなの揺れは吸収）。絞り込みは表示だけで、
  * 検索で隠れた選択済みアプリのチェックや順序は変わらない。
  *
+ * タイルごとに省略名を付けられる（選択中リストの「名前」
+ * から編集、空欄なら元の名前）。名前を表示するかどうかは
+ * 配置ごとの切替で、オフならアイコンだけ表示する。
+ * 省略名はログ・診断レポートに含めない（個数だけ記録）。
+ *
  * Webサイトの追加は手入力だけ（候補と混ぜない）。https のURLだけ
  * 受け付け、不正な入力は理由を表示して追加させない。表示名とURLは
  * ログ・診断レポートに含めない（個数だけ記録する）。
@@ -114,6 +119,18 @@ class ShortcutWidgetConfigureActivity : ComponentActivity() {
                 }
                 var tileCount by remember {
                     mutableIntStateOf(config.tileCount)
+                }
+                // 名前表示は配置ごとの切替（既定オン）。
+                var showNames by remember {
+                    mutableStateOf(config.showNames)
+                }
+                // 省略名を編集中のタイル（key）と下書き。
+                // 決定するまで entries には触れない。
+                var editingKey by remember {
+                    mutableStateOf<String?>(null)
+                }
+                var shortDraft by remember {
+                    mutableStateOf("")
                 }
                 var webLabel by remember { mutableStateOf("") }
                 var webUrl by remember { mutableStateOf("") }
@@ -243,6 +260,15 @@ class ShortcutWidgetConfigureActivity : ComponentActivity() {
                                     fillWidth = false,
                                 )
                             }
+                            SwitchRow(
+                                label = "タイルの名前を表示",
+                                note = "オフにするとアイコンだけ" +
+                                    "表示されます",
+                                checked = showNames,
+                                onCheckedChange = {
+                                    showNames = it
+                                },
+                            )
                         }
 
                         // 選択中のタイル（表示順）
@@ -256,7 +282,8 @@ class ShortcutWidgetConfigureActivity : ComponentActivity() {
                                 } else {
                                     entries.size.toString() +
                                         "個を選択中（この順に表示。" +
-                                        "長押しドラッグで並び替え）"
+                                        "長押しドラッグで並び替え、" +
+                                        "「名前」で省略名）"
                                 }
                             )
                             entries.forEachIndexed { index, entry ->
@@ -282,6 +309,11 @@ class ShortcutWidgetConfigureActivity : ComponentActivity() {
                                         entries = entries.filter {
                                             it.key() != entry.key()
                                         }
+                                    },
+                                    onEditName = {
+                                        editingKey = entry.key()
+                                        shortDraft =
+                                            entry.shortName
                                     },
                                 )
                             }
@@ -422,9 +454,56 @@ class ShortcutWidgetConfigureActivity : ComponentActivity() {
 
                     // 保存・キャンセルは下部固定バー（常時表示）。
                     FlatBottomActionBar(
-                        onSave = { save(entries, tileCount) },
+                        onSave = {
+                            save(entries, tileCount, showNames)
+                        },
                         onCancel = { finish() },
                     )
+
+                    // 省略名の編集ダイアログ。決定で entries に
+                    // 反映するだけ（保存までは書き込まない）。
+                    val editingEntry = entries.firstOrNull {
+                        it.key() == editingKey
+                    }
+                    if (editingEntry != null) {
+                        val originalLabel =
+                            if (editingEntry.isWeb()) {
+                                editingEntry.label
+                            } else {
+                                appLabels[editingEntry.pkg]
+                                    ?: editingEntry.pkg
+                            }
+                        FlatEditDialog(
+                            title = originalLabel,
+                            note = "ウィジェットに表示する" +
+                                "省略名です（" +
+                                Logic.SHORT_NAME_MAX.toString() +
+                                "文字以内）。空欄にすると元の" +
+                                "名前で表示されます。",
+                            value = shortDraft,
+                            onValueChange = {
+                                shortDraft = it.take(
+                                    Logic.SHORT_NAME_MAX
+                                )
+                            },
+                            hint = "省略名を入力",
+                            onConfirm = {
+                                entries = entries.map {
+                                    if (it.key() ==
+                                        editingEntry.key()
+                                    ) {
+                                        it.withShortName(
+                                            shortDraft
+                                        )
+                                    } else {
+                                        it
+                                    }
+                                }
+                                editingKey = null
+                            },
+                            onDismiss = { editingKey = null },
+                        )
+                    }
                 }
             }
         }
@@ -451,13 +530,14 @@ class ShortcutWidgetConfigureActivity : ComponentActivity() {
     private fun save(
         entries: List<Logic.TileEntry>,
         tileCount: Int,
+        showNames: Boolean,
     ) {
         // Glance の再描画は非同期。再描画が終わるまで
         // 画面を閉じず、保存の二重押しも防ぐ。
         if (saving) return
         saving = true
         val config = Logic.ShortcutConfig(
-            entries.toTypedArray(), tileCount
+            entries.toTypedArray(), tileCount, showNames
         )
         ShortcutWidgetSupport.saveConfig(
             this, appWidgetId, config
@@ -467,13 +547,15 @@ class ShortcutWidgetConfigureActivity : ComponentActivity() {
                 this@ShortcutWidgetConfigureActivity,
                 appWidgetId,
             )
-            // 個数だけ記録する（表示名・URL・パッケージは
-            // ログに入れない）。
+            // 個数だけ記録する（表示名・省略名・URL・
+            // パッケージはログに入れない）。
             WidgetLog.log(
                 this@ShortcutWidgetConfigureActivity, "widget",
                 "configured shortcut id=" + appWidgetId +
                     " tiles=" + config.entries.size +
                     " web=" + config.webTileCount() +
+                    " short=" + config.shortNameCount() +
+                    " names=" + config.showNames +
                     " count=" + tileCount,
             )
             val result = Intent()
@@ -487,9 +569,11 @@ class ShortcutWidgetConfigureActivity : ComponentActivity() {
 }
 
 /**
- * 選択中タイル1件の行: アイコン＋名前＋種類（アプリ/Webサイト）＋削除。
- * 長押しドラッグで並び替え（行が指についてきて、隣の行を越えたら
- * 入れ替わる普通のリストの作法）。
+ * 選択中タイル1件の行: アイコン＋名前＋種類（アプリ/Webサイト）
+ * ＋「名前」（省略名の編集）＋削除。長押しドラッグで並び替え
+ * （行が指についてきて、隣の行を越えたら入れ替わる普通の
+ * リストの作法）。省略名があるときはそれを主表示にし、
+ * 元の名前を副表示に残す。
  */
 @Composable
 private fun SelectedRow(
@@ -500,6 +584,7 @@ private fun SelectedRow(
     entries: List<Logic.TileEntry>,
     onMove: (Int, Int) -> Unit,
     onRemove: () -> Unit,
+    onEditName: () -> Unit,
 ) {
     val density = LocalDensity.current.density
     // アイコン生成は重いのでバックグラウンドで読み、
@@ -511,7 +596,7 @@ private fun SelectedRow(
             val tile = ShortcutWidgetSupport.Tile(entry, label)
             ShortcutWidgetSupport.tileIconBitmap(
                 activity, tile,
-                Logic.widgetAppIconBitmapEdgePx(36, density),
+                Logic.widgetAppIconBitmapEdgePx(32, density),
             )
         }
     }
@@ -594,44 +679,63 @@ private fun SelectedRow(
             "≡",
             fontSize = 18.sp,
             color = FlatColors.Grey,
-            modifier = Modifier.padding(end = 8.dp),
+            modifier = Modifier.padding(end = 4.dp),
         )
         val loadedIcon = iconBitmap
         if (loadedIcon != null) {
             Image(
                 bitmap = loadedIcon.asImageBitmap(),
                 contentDescription = null,
-                modifier = Modifier.size(36.dp),
+                modifier = Modifier.size(32.dp),
             )
         } else {
             Box(
                 modifier = Modifier
-                    .size(36.dp)
+                    .size(32.dp)
                     .background(
                         FlatColors.SecondaryFill,
                         RoundedCornerShape(8.dp),
                     )
             )
         }
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(8.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                label,
+                entry.displayLabel(label),
                 fontSize = 15.sp,
                 color = FlatColors.Navy,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                if (entry.isWeb()) "Webサイト" else "アプリ",
+                if (entry.shortName.isEmpty()) {
+                    if (entry.isWeb()) "Webサイト" else "アプリ"
+                } else {
+                    // 省略名があるときは元の名前を副表示に
+                    // （種類まで入れると狭い画面で切れる）。
+                    "元の名前: " + label
+                },
                 fontSize = 12.sp,
                 color = FlatColors.Grey,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .clickable { onEditName() }
+                .padding(horizontal = 6.dp, vertical = 8.dp),
+        ) {
+            Text(
+                "名前",
+                fontSize = 14.sp,
+                color = FlatColors.Navy,
             )
         }
         Box(
             modifier = Modifier
                 .clickable { onRemove() }
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .padding(horizontal = 6.dp, vertical = 8.dp),
         ) {
             Text(
                 "削除",

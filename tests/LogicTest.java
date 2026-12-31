@@ -164,6 +164,116 @@ public final class LogicTest {
                 Logic.moveEntry(mixed.entries, 0, 99)[3].pkg,
                 "com.example.a");
 
+        // ---- short names (省略名) + name switch ----
+        // Short names ride on both tile kinds and survive
+        // the JSON round trip; tiles without one stay
+        // empty (original name).
+        Logic.ShortcutConfig named =
+                new Logic.ShortcutConfig(
+                        new Logic.TileEntry[] {
+                            Logic.TileEntry.app(
+                                    "com.example.a", "例"),
+                            Logic.TileEntry.web("ニュースサイト",
+                                    "example.com/news", "速報"),
+                            Logic.TileEntry.app("org.sample.b"),
+                        }, 6, false);
+        String namedJson =
+                Logic.shortcutConfigToJson(named);
+        Logic.ShortcutConfig namedRound =
+                Logic.shortcutConfigFromJson(namedJson);
+        check("short name app round trip",
+                namedRound.entries[0].shortName, "例");
+        check("short name web round trip",
+                namedRound.entries[1].shortName, "速報");
+        check("no short name stays empty",
+                namedRound.entries[2].shortName, "");
+        check("short name count",
+                namedRound.shortNameCount(), 2);
+        check("showNames off round trip",
+                namedRound.showNames, false);
+        check("tiles fallback unchanged by short names",
+                String.join(",", namedRound.tiles),
+                "com.example.a,org.sample.b");
+        // Display label: short name wins, empty falls back
+        // to the original name.
+        check("display label uses short name",
+                named.entries[0].displayLabel("長い名前"),
+                "例");
+        check("display label falls back to original",
+                named.entries[2].displayLabel("元の名前"),
+                "元の名前");
+        check("display label null original",
+                named.entries[2].displayLabel(null), "");
+        // Editing: withShortName sets and clears, kind and
+        // identity are untouched.
+        Logic.TileEntry renamed =
+                named.entries[2].withShortName("  短い  ");
+        check("withShortName trims",
+                renamed.shortName, "短い");
+        check("withShortName keeps key",
+                renamed.key(), named.entries[2].key());
+        check("withShortName empty clears",
+                renamed.withShortName("  ").shortName, "");
+        check("withShortName keeps web url",
+                named.entries[1].withShortName("新").url,
+                "https://example.com/news");
+        // Normalisation: cap, line breaks, null.
+        check("short name capped",
+                Logic.normalizeShortName(
+                        "1234567890123456789012345").length(),
+                Logic.SHORT_NAME_MAX);
+        check("short name newline removed",
+                Logic.normalizeShortName("あ\nい"), "あ い");
+        check("short name null empty",
+                Logic.normalizeShortName(null), "");
+        // JSON-special characters in a short name survive.
+        Logic.ShortcutConfig namedQuoted =
+                Logic.shortcutConfigFromJson(
+                        Logic.shortcutConfigToJson(
+                                new Logic.ShortcutConfig(
+                                        new Logic.TileEntry[] {
+                                            Logic.TileEntry.app(
+                                                    "com.example.a",
+                                                    "a\"b\\c"),
+                                        }, 1)));
+        check("quoted short name round trip",
+                namedQuoted.entries[0].shortName, "a\"b\\c");
+        check("showNames defaults on in new config",
+                namedQuoted.showNames, true);
+        // Old stored formats: entries without short /
+        // showNames (v0.5-v0.7) and tiles-only (pre-v0.5)
+        // both load with names shown and no short names.
+        Logic.ShortcutConfig preShort =
+                Logic.shortcutConfigFromJson(
+                        "{\"tileCount\":4,\"tiles\":"
+                        + "[\"com.example.a\"],\"entries\":["
+                        + "{\"kind\":\"app\","
+                        + "\"pkg\":\"com.example.a\"},"
+                        + "{\"kind\":\"web\",\"label\":\"天気\","
+                        + "\"url\":\"https://example.jp/\"}]}");
+        check("pre-short entries load",
+                preShort.entries.length, 2);
+        check("pre-short short names empty",
+                preShort.entries[0].shortName
+                        + preShort.entries[1].shortName, "");
+        check("pre-short showNames on",
+                preShort.showNames, true);
+        check("tiles-only showNames on",
+                migrated.showNames, true);
+        check("tiles-only short names empty",
+                migrated.entries[0].shortName, "");
+        // Explicit showNames true / garbage value.
+        check("showNames true parsed",
+                Logic.shortcutConfigFromJson(
+                        "{\"tileCount\":2,\"showNames\":true,"
+                        + "\"tiles\":[]}").showNames, true);
+        check("showNames garbage defaults on",
+                Logic.shortcutConfigFromJson(
+                        "{\"tileCount\":2,\"showNames\":\"no\","
+                        + "\"tiles\":[]}").showNames, true);
+        check("jsonBoolean absent null",
+                Logic.jsonBoolean("{}", "showNames"), null);
+
         // ---- web URL validation ----
         check("valid https url",
                 Logic.validateWebTile("例",

@@ -222,6 +222,7 @@ private fun ShortcutContent(appWidgetId: Int) {
             TileGrid(
                 appWidgetId = appWidgetId,
                 tiles = tiles.subList(0, shown),
+                showNames = config.showNames,
                 columns = columns,
                 widthDp = size.width.value.toInt(),
                 heightDp = size.height.value.toInt(),
@@ -256,6 +257,7 @@ private fun EmptyContent() {
 private fun TileGrid(
     appWidgetId: Int,
     tiles: List<ShortcutWidgetSupport.Tile>,
+    showNames: Boolean,
     columns: Int,
     widthDp: Int,
     heightDp: Int,
@@ -281,7 +283,8 @@ private fun TileGrid(
                             .height(rowHeightDp.dp),
                     ) {
                         TileRow(
-                            appWidgetId, tiles, columns, row,
+                            appWidgetId, tiles, showNames,
+                            columns, row,
                         )
                     }
                 }
@@ -295,7 +298,7 @@ private fun TileGrid(
                         .fillMaxWidth()
                         .defaultWeight(),
                 ) {
-                    TileRow(appWidgetId, tiles, columns, row)
+                    TileRow(appWidgetId, tiles, showNames, columns, row)
                 }
             }
         }
@@ -307,6 +310,7 @@ private fun TileGrid(
 private fun androidx.glance.layout.RowScope.TileRow(
     appWidgetId: Int,
     tiles: List<ShortcutWidgetSupport.Tile>,
+    showNames: Boolean,
     columns: Int,
     row: Int,
 ) {
@@ -319,24 +323,31 @@ private fun androidx.glance.layout.RowScope.TileRow(
                 .padding(3.dp),
         ) {
             if (index < tiles.size) {
-                Tile(appWidgetId, tiles[index])
+                Tile(appWidgetId, tiles[index], showNames)
             }
         }
     }
 }
 
-/** タイル1枚: アイコン＋ラベル、タップで起動。 */
+/**
+ * タイル1枚: アイコン＋ラベル、タップで起動。
+ * ラベルは省略名があればそれ（解決側で差し替え済み）。
+ * 名前表示オフの配置ではラベルを出さず、アイコンを
+ * 大きくして中央に置く。タップ範囲はセル全体のまま。
+ */
 @Composable
 private fun Tile(
     appWidgetId: Int,
     tile: ShortcutWidgetSupport.Tile,
+    showNames: Boolean,
 ) {
     val context = LocalContext.current
+    val iconSizeDp = if (showNames) 30 else 40
     val iconBitmap = ShortcutWidgetSupport.tileIconBitmap(
         context,
         tile,
         Logic.widgetAppIconBitmapEdgePx(
-            30,
+            iconSizeDp,
             context.resources.displayMetrics.density,
         ),
     )
@@ -362,24 +373,26 @@ private fun Tile(
             Image(
                 provider = ImageProvider(iconBitmap),
                 contentDescription = tile.label,
-                modifier = GlanceModifier.size(30.dp),
+                modifier = GlanceModifier.size(iconSizeDp.dp),
             )
         } else {
             Image(
                 provider = ImageProvider(R.mipmap.ic_launcher),
                 contentDescription = tile.label,
-                modifier = GlanceModifier.size(30.dp),
+                modifier = GlanceModifier.size(iconSizeDp.dp),
             )
         }
-        Spacer(modifier = GlanceModifier.height(2.dp))
-        Text(
-            text = tile.label,
-            maxLines = 1,
-            style = TextStyle(
-                color = ColorProvider(TileLabelColor),
-                fontSize = 11.sp,
-                textAlign = TextAlign.Center,
-            ),
-        )
+        if (showNames) {
+            Spacer(modifier = GlanceModifier.height(2.dp))
+            Text(
+                text = tile.label,
+                maxLines = 1,
+                style = TextStyle(
+                    color = ColorProvider(TileLabelColor),
+                    fontSize = 11.sp,
+                    textAlign = TextAlign.Center,
+                ),
+            )
+        }
     }
 }

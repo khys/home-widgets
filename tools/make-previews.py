@@ -261,7 +261,7 @@ def preview_shortcut_config(loading=False):
     # (app + web mixed), long URL in the add form, error
     # line shown. Dimension check, not a render proof.
     img, d, y = screen_canvas("アプリショートカット設定",
-                              1340)
+                              1500)
     x, w = 14, 320 - 28
     inner_x, inner_w = x + 16, w - 32
     y += 6 + 10
@@ -295,6 +295,24 @@ def preview_shortcut_config(loading=False):
     button(d, inner_x + inner_w - 64, cy, 64, "＋",
            primary=False)
     cy += 48
+    # 名前表示スイッチ (SwitchRow: ラベル+補足 左、Switch 右)。
+    cy += 10
+    d.text((inner_x * S, cy * S), "タイルの名前を表示",
+           font=font(16), fill=INK)
+    # Switch 52x32, on state (navy track, white thumb right).
+    sx = inner_x + inner_w - 52
+    d.rounded_rectangle(
+        [sx * S, cy * S, (sx + 52) * S, (cy + 32) * S],
+        16 * S, fill=INK)
+    d.ellipse([(sx + 24) * S, (cy + 4) * S,
+               (sx + 48) * S, (cy + 28) * S],
+              fill=(255, 255, 255))
+    cy += 16 * FS + 2
+    cy += text_block(
+        d, inner_x, cy,
+        "オフにするとアイコンだけ表示されます",
+        12, MUTED, inner_w - 64)
+    cy += 10
     y = card_done(y, cy)
 
     colors = [(57, 73, 171), (0, 137, 123), (244, 81, 30),
@@ -313,12 +331,14 @@ def preview_shortcut_config(loading=False):
                      INK, inner_w, bold=True) + 4
     cy += text_block(
         d, inner_x, cy,
-        "4個を選択中（この順に表示。長押しドラッグで並び替え）",
+        "4個を選択中（この順に表示。長押しドラッグで並び替え、"
+        "「名前」で省略名）",
         12, MUTED, inner_w) + 6
     selected = [
         ("カレンダー", "アプリ", False),
-        ("とても長い表示名のWebサイトタイルです",
-         "Webサイト", True),
+        # 省略名あり: 主表示は省略名、副表示に元の名前。
+        ("速報", "元の名前: "
+         "とても長い表示名のWebサイトタイルです", True),
         ("Super Long Application Name", "アプリ", False),
         ("天気", "Webサイト", True),
     ]
@@ -349,12 +369,17 @@ def preview_shortcut_config(loading=False):
                  (ix + 36) * S, (cy + 44) * S],
                 8 * S, fill=colors[i % len(colors)])
         name_x = ix + 46
-        name_w = inner_w - (name_x - inner_x) - 44
+        # 右端に「名前」「削除」の2ボタン分を空ける。
+        name_w = inner_w - (name_x - inner_x) - 76
         d.text((name_x * S, (cy + 6) * S),
                ellipsize(name, font(15), name_w),
                font=font(15), fill=INK)
         d.text((name_x * S, (cy + 6 + 15 * FS + 2) * S),
-               kind, font=font(12), fill=MUTED)
+               ellipsize(kind, font(12), name_w),
+               font=font(12), fill=MUTED)
+        d.text(((inner_x + inner_w - 80) * S,
+                (cy + 16) * S), "名前",
+               font=font(14), fill=INK)
         d.text(((inner_x + inner_w - 40) * S,
                 (cy + 16) * S), "削除",
                font=font(14), fill=(179, 38, 30))
@@ -465,7 +490,7 @@ def preview_shortcut_config(loading=False):
         cy += max(36, len(lines) * 15 * FS) + 12
     y = card_done(y, cy)
 
-    bar_top = bottom_action_bar(d, 24 + 48 + 1340 + 24)
+    bar_top = bottom_action_bar(d, 24 + 48 + 1500 + 24)
     assert y <= bar_top, "shortcut content overlaps bottom bar"
     name = ("shortcut-config-loading-320-font13.png"
             if loading else "shortcut-config-320-font13.png")
@@ -675,7 +700,7 @@ def preview_calendar_widget():
 
 
 def draw_shortcut_widget(d, x, y, w_dp, h_dp, tiles,
-                         columns):
+                         columns, show_names=True):
     d.rectangle([x * S, y * S, (x + w_dp) * S,
                  (y + h_dp) * S], fill=DARK,
                 outline=(58, 64, 74), width=S)
@@ -695,10 +720,12 @@ def draw_shortcut_widget(d, x, y, w_dp, h_dp, tiles,
                              (cy + th) * S], 16 * S,
                             fill=TILE_BG,
                             outline=(58, 64, 74), width=S)
-        icon = 30
+        # 名前なしはアイコンを大きくして中央に置く。
+        icon = 30 if show_names else 40
+        icon_dy = -9 if show_names else 0
         if is_web:
             # Globe fallback (favicon not fetched).
-            gx, gy = cx + tw / 2, cy + th / 2 - 9
+            gx, gy = cx + tw / 2, cy + th / 2 + icon_dy
             d.ellipse([(gx - icon / 2) * S,
                        (gy - icon / 2) * S,
                        (gx + icon / 2) * S,
@@ -716,10 +743,12 @@ def draw_shortcut_widget(d, x, y, w_dp, h_dp, tiles,
         else:
             d.rounded_rectangle(
                 [(cx + tw / 2 - icon / 2) * S,
-                 (cy + th / 2 - icon / 2 - 9) * S,
+                 (cy + th / 2 - icon / 2 + icon_dy) * S,
                  (cx + tw / 2 + icon / 2) * S,
-                 (cy + th / 2 + icon / 2 - 9) * S],
+                 (cy + th / 2 + icon / 2 + icon_dy) * S],
                 7 * S, fill=colors[i % len(colors)])
+        if not show_names:
+            continue
         fnt = font(11, scale=FS)
         t = label
         while d.textlength(t, font=fnt) > (tw - 8) * S \
@@ -751,6 +780,23 @@ def preview_shortcut_widget():
          "ファイル", "設定"], 4)
     img.save(os.path.join(OUT, "shortcut-widget-worst.png"))
     print("shortcut-widget-worst.png")
+    # 名前なし (アイコンのみ) + 省略名の格子。
+    img = Image.new("RGB", ((170 + 340 + 24) * S, 280 * S),
+                    (240, 240, 240))
+    d = ImageDraw.Draw(img)
+    draw_shortcut_widget(
+        d, 8, 8, 170, 170,
+        ["カレンダー", ("速報", True), "マップ", "メール"],
+        2, show_names=False)
+    draw_shortcut_widget(
+        d, 186, 8, 340, 260,
+        ["カレンダー", ("速報", True), "マップ",
+         "メール", "メッセージ", ("天気", True),
+         "時計", "メモ", "音楽", ("時刻表", True),
+         "ファイル", "設定"], 4, show_names=False)
+    img.save(os.path.join(
+        OUT, "shortcut-widget-nonames.png"))
+    print("shortcut-widget-nonames.png")
 
 
 def preview_shortcut_config_search_keyboard():

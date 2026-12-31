@@ -46,6 +46,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 
 /**
  * 家族アプリ共通の「影なしフラット」テーマ。
@@ -255,6 +256,7 @@ fun SwitchRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) }
             .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -502,6 +504,80 @@ fun FlatBottomActionBar(
             Spacer(Modifier.width(12.dp))
             Box(modifier = Modifier.weight(1f)) {
                 FlatButton(saveLabel, onClick = onSave)
+            }
+        }
+    }
+}
+
+/**
+ * 1件の名前を編集するダイアログ: 対象の元の名前を題にし、
+ * 入力欄＋補足＋キャンセル／決定を置く普通の形。
+ * 白地・薄灰枠・影なし（Card の elevation は全状態 0）。
+ * 入力の確定・検証は呼び出し側が持つ（ここは表示だけ）。
+ */
+@Composable
+fun FlatEditDialog(
+    title: String,
+    note: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    hint: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    confirmLabel: String = "決定",
+    cancelLabel: String = "キャンセル",
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = FlatCardShape,
+            colors = CardDefaults.cardColors(
+                containerColor = FlatColors.Surface,
+            ),
+            border = BorderStroke(1.dp, FlatColors.Border),
+            elevation = CardDefaults.cardElevation(
+                defaultElevation = 0.dp,
+                pressedElevation = 0.dp,
+                focusedElevation = 0.dp,
+                hoveredElevation = 0.dp,
+                draggedElevation = 0.dp,
+                disabledElevation = 0.dp,
+            ),
+        ) {
+            Column(
+                modifier = Modifier.padding(
+                    horizontal = 16.dp, vertical = 14.dp,
+                ),
+            ) {
+                Text(
+                    title,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = FlatColors.Navy,
+                )
+                Spacer(Modifier.height(4.dp))
+                NoteText(note)
+                FlatTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    hint = hint,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(modifier = Modifier.weight(1f)) {
+                        FlatOutlinedButton(
+                            cancelLabel, onClick = onDismiss,
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Box(modifier = Modifier.weight(1f)) {
+                        FlatButton(
+                            confirmLabel, onClick = onConfirm,
+                        )
+                    }
+                }
             }
         }
     }
