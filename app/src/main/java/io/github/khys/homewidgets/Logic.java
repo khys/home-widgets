@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
 public final class Logic {
     private Logic() {}
 
-    public static final String APP_VERSION = "0.6";
+    public static final String APP_VERSION = "0.7";
 
     /** Top-bar height shared by every screen. */
     public static final int BAR_HEIGHT_DP = 48;
@@ -352,6 +352,70 @@ public final class Logic {
         TileEntry moved = list.remove(f);
         list.add(t, moved);
         return list.toArray(new TileEntry[0]);
+    }
+
+    // ---- app search (configure screen) ----
+    // The app list in the shortcut configure screen is
+    // filtered by display label only (never package name).
+    // Matching is a substring test after normalising both
+    // sides the same way: case folded, full-width ASCII
+    // folded to half-width, katakana folded to hiragana
+    // (so a katakana app name is found by typing hiragana
+    // and vice versa), and whitespace dropped (so spacing
+    // differences in labels do not matter). An empty query
+    // matches everything. Filtering is display-only: it
+    // never changes which tiles are selected or their
+    // order, including selected apps hidden by the query.
+
+    /** Normalise a label or query for app search. */
+    public static String normalizeAppSearchText(String s) {
+        if (s == null) return "";
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == ' ' || c == '\t' || c == '\n'
+                    || c == '\r' || c == '　') {
+                continue;
+            }
+            // Full-width ASCII (！-～) to half-width.
+            if (c >= '！' && c <= '～') {
+                c = (char) (c - '！' + '!');
+            }
+            // Katakana (ァ-ヶ) to hiragana. The long-vowel
+            // mark ー and ・ stay as they are on both sides.
+            if (c >= 'ァ' && c <= 'ヶ') {
+                c = (char) (c - 0x60);
+            }
+            b.append(c);
+        }
+        return b.toString().toLowerCase(java.util.Locale.ROOT);
+    }
+
+    /** Whether one app label matches a search query. */
+    public static boolean appSearchMatches(String label,
+            String query) {
+        String q = normalizeAppSearchText(query);
+        if (q.isEmpty()) return true;
+        return normalizeAppSearchText(label).contains(q);
+    }
+
+    /** Indexes of the labels matching a query, in list
+     *  order. Empty query returns every index. */
+    public static int[] filterAppIndexes(String[] labels,
+            String query) {
+        if (labels == null) return new int[0];
+        java.util.List<Integer> out =
+                new java.util.ArrayList<>();
+        for (int i = 0; i < labels.length; i++) {
+            if (appSearchMatches(labels[i], query)) {
+                out.add(i);
+            }
+        }
+        int[] result = new int[out.size()];
+        for (int i = 0; i < out.size(); i++) {
+            result[i] = out.get(i);
+        }
+        return result;
     }
 
     // ---- web tiles ----

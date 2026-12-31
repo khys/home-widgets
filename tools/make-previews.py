@@ -99,6 +99,22 @@ def button(draw, x, y, w, label, primary=True):
     return 48
 
 
+def bottom_action_bar(d, canvas_h, nav=24, ime=0):
+    """FlatBottomActionBar: 白地+上部区切り線、キャンセル左・
+    保存右 (各140dp幅・48dp高、横14dp・縦4dp+ボタン縦6dp)。
+    ナビゲーションバー/キーボードの上に乗る。バー上端のyを返す。"""
+    bar_h = 1 + 4 + 6 + 48 + 6 + 4
+    top = canvas_h - nav - ime - bar_h
+    d.rectangle([0, top * S, 320 * S,
+                 (top + bar_h) * S], fill=CARD)
+    d.rectangle([0, top * S, 320 * S, (top + 1) * S],
+                fill=BORDER)
+    bw = (320 - 28 - 12) / 2
+    button(d, 14, top + 11, bw, "キャンセル", primary=False)
+    button(d, 14 + bw + 12, top + 11, bw, "保存")
+    return top
+
+
 def screen_canvas(title, body_height_dp):
     """320dp wide, status bar 24dp + nav bar 24dp drawn;
     content must start below the status bar."""
@@ -232,11 +248,12 @@ def preview_calendar_config():
         [x * S, y * S, (x + w) * S, (y + card_h) * S],
         11 * S, outline=BORDER, width=S)
     y += card_h + 10
-    y += button(d, x, y, w, "保存") + 10
-    y += button(d, x, y, w, "キャンセル", primary=False)
+    bar_top = bottom_action_bar(d, 24 + 48 + 560 + 24)
+    assert y <= bar_top, "calendar content overlaps bottom bar"
     img.save(os.path.join(
         OUT, "calendar-config-320-font13.png"))
-    print("calendar-config-320-font13.png ends", round(y))
+    print("calendar-config-320-font13.png ends", round(y),
+          "bar top", bar_top)
 
 
 def preview_shortcut_config(loading=False):
@@ -244,7 +261,7 @@ def preview_shortcut_config(loading=False):
     # (app + web mixed), long URL in the add form, error
     # line shown. Dimension check, not a render proof.
     img, d, y = screen_canvas("アプリショートカット設定",
-                              1260)
+                              1340)
     x, w = 14, 320 - 28
     inner_x, inner_w = x + 16, w - 32
     y += 6 + 10
@@ -380,6 +397,27 @@ def preview_shortcut_config(loading=False):
         d, inner_x, cy,
         "チェックした順に、選択中のタイルの末尾へ追加されます",
         12, MUTED, inner_w)
+    # 検索欄 (FlatSearchField): 入力中は右端に × クリア。
+    # 読み込み中も欄は出る (先に入力した語が後で効く)。
+    cy += 6
+    d.rounded_rectangle(
+        [inner_x * S, cy * S,
+         (inner_x + inner_w) * S, (cy + 52) * S],
+        9 * S, outline=BORDER, width=S)
+    if loading:
+        d.text(((inner_x + 12) * S, (cy + 14) * S),
+               "アプリ名で検索", font=font(15), fill=MUTED)
+    else:
+        d.text(((inner_x + 12) * S, (cy + 14) * S),
+               "かれんだー", font=font(15), fill=INK)
+        d.text(((inner_x + inner_w - 32) * S,
+                (cy + 13) * S), "×",
+               font=font(16), fill=MUTED)
+    cy += 52 + 6
+    if not loading:
+        cy += text_block(d, inner_x, cy,
+                         "3件が該当（全128件）",
+                         12, MUTED, inner_w)
     apps = [
         ("カレンダー", True),
         ("とても長い名前のアプリケーション（ベータ版）",
@@ -427,13 +465,73 @@ def preview_shortcut_config(loading=False):
         cy += max(36, len(lines) * 15 * FS) + 12
     y = card_done(y, cy)
 
-    y += button(d, x, y, w, "保存") + 10
-    y += button(d, x, y, w, "キャンセル", primary=False)
+    bar_top = bottom_action_bar(d, 24 + 48 + 1340 + 24)
+    assert y <= bar_top, "shortcut content overlaps bottom bar"
     name = ("shortcut-config-loading-320-font13.png"
             if loading else "shortcut-config-320-font13.png")
     img.save(os.path.join(OUT, name))
-    print(name, "ends", round(y))
+    print(name, "ends", round(y), "bar top", bar_top)
 
+
+def preview_shortcut_config_keyboard():
+    # 320dp x 640dp viewport, font 1.3x, keyboard 260dp.
+    # The whole card cannot fit above the keyboard; the
+    # scroll area shrinks and the focused field is brought
+    # into view. This draws that scrolled state: both fields
+    # and the add button visible above the fixed bar, card
+    # top clipped by the scroll viewport.
+    w, status, ime, vh = 320, 24, 260, 640
+    img = Image.new("RGB", (w * S, vh * S), BG)
+    d = ImageDraw.Draw(img)
+    x, cw = 14, 320 - 28
+    inner_x, inner_w = x + 16, cw - 32
+    bar_top = vh - ime - 69
+    # Card content bottom-aligned just above the bar.
+    btn_y = bar_top - 8 - 48
+    url_y = btn_y - 12 - 52
+    label_y = url_y - 12 - 52
+    title_y = label_y - 10 - 22
+    clip_top = status + 48 + 8
+    d.rectangle([x * S, clip_top * S, (x + cw) * S,
+                 (btn_y + 48 + 14) * S], fill=CARD)
+    d.line([x * S, clip_top * S, x * S,
+            (btn_y + 62) * S], fill=BORDER, width=S)
+    d.line([(x + cw) * S, clip_top * S, (x + cw) * S,
+            (btn_y + 62) * S], fill=BORDER, width=S)
+    d.text((inner_x * S, title_y * S), "Webサイトを追加",
+           font=font(17, bold=True), fill=INK)
+    for fy, value, focused in [
+            (label_y, "ニュース", False),
+            (url_y, "https://example.com", True)]:
+        d.rounded_rectangle(
+            [inner_x * S, fy * S,
+             (inner_x + inner_w) * S, (fy + 52) * S],
+            9 * S, outline=INK if focused else BORDER,
+            width=S)
+        d.text(((inner_x + 12) * S, (fy + 14) * S), value,
+               font=font(15), fill=INK)
+    button(d, inner_x, btn_y, inner_w,
+           "Webサイトを追加", primary=False)
+    assert title_y >= clip_top, "card title clipped away"
+    assert btn_y + 48 <= bar_top, "form overlaps bottom bar"
+    # Title bar over the scroll clip edge.
+    d.rectangle([0, 0, w * S, status * S], fill=BG)
+    d.rectangle([0, status * S, w * S, (status + 48) * S],
+                fill=INK)
+    d.text((16 * S, (status + 24 - 17 * FS / 2) * S),
+           "アプリショートカット設定",
+           font=font(17, bold=True), fill=(255, 255, 255))
+    # Keyboard block at the very bottom, bar above it.
+    d.rectangle([0, (vh - ime) * S, w * S, vh * S],
+                fill=(210, 214, 219))
+    d.text((16 * S, (vh - ime + 16) * S), "キーボード",
+           font=font(13), fill=MUTED)
+    drawn_top = bottom_action_bar(d, vh, nav=0, ime=ime)
+    assert drawn_top == bar_top
+    img.save(os.path.join(
+        OUT, "shortcut-config-keyboard-320-font13.png"))
+    print("shortcut-config-keyboard-320-font13.png",
+          "form ends", btn_y + 48, "bar top", bar_top)
 
 def lanes_for(height_dp, weeks=4):
     # Logic.calendarLaneCount formula.
@@ -655,12 +753,115 @@ def preview_shortcut_widget():
     print("shortcut-widget-worst.png")
 
 
+def preview_shortcut_config_search_keyboard():
+    # 320dp x 640dp, font 1.3x, keyboard 260dp, search
+    # field focused with a query: the field, the match
+    # count and the filtered rows (or the no-match line)
+    # must stay above the fixed bar, which sits on the
+    # keyboard. Dimension check, not a render proof.
+    for suffix, rows in [
+            ("search", [("カレンダー", True)]),
+            ("search-nomatch", [])]:
+        w, status, ime, vh = 320, 24, 260, 640
+        img = Image.new("RGB", (w * S, vh * S), BG)
+        d = ImageDraw.Draw(img)
+        x, cw = 14, 320 - 28
+        inner_x, inner_w = x + 16, cw - 32
+        bar_top = vh - ime - 69
+        clip_top = status + 48 + 8
+        # Card content bottom-aligned just above the bar:
+        # title, note, search field, count, rows.
+        row_h = 48
+        content_h = (22 + 4 + 20 + 6 + 52 + 6 + 20
+                     + (len(rows) * row_h if rows else 44))
+        top = bar_top - 8 - 14 - content_h
+        d.rectangle([x * S, clip_top * S, (x + cw) * S,
+                     (bar_top - 8) * S], fill=CARD)
+        d.line([x * S, clip_top * S, x * S,
+                (bar_top - 8) * S], fill=BORDER, width=S)
+        d.line([(x + cw) * S, clip_top * S, (x + cw) * S,
+                (bar_top - 8) * S], fill=BORDER, width=S)
+        cy = top
+        d.text((inner_x * S, cy * S), "表示するアプリ",
+               font=font(17, bold=True), fill=INK)
+        cy += 22 + 4
+        d.text((inner_x * S, cy * S),
+               "チェックした順に追加されます",
+               font=font(12), fill=MUTED)
+        cy += 20 + 6
+        field_y = cy
+        d.rounded_rectangle(
+            [inner_x * S, cy * S,
+             (inner_x + inner_w) * S, (cy + 52) * S],
+            9 * S, outline=INK, width=S)
+        query = "かれんだー" if rows else "そんざいしない"
+        d.text(((inner_x + 12) * S, (cy + 14) * S), query,
+               font=font(15), fill=INK)
+        d.text(((inner_x + inner_w - 32) * S,
+                (cy + 13) * S), "×",
+               font=font(16), fill=MUTED)
+        cy += 52 + 6
+        d.text((inner_x * S, cy * S),
+               f"{len(rows)}件が該当（全128件）",
+               font=font(12), fill=MUTED)
+        cy += 20
+        if rows:
+            for name, checked in rows:
+                d.rounded_rectangle(
+                    [inner_x * S, (cy + 6) * S,
+                     (inner_x + 36) * S, (cy + 42) * S],
+                    8 * S, fill=(57, 73, 171))
+                d.text(((inner_x + 48) * S, (cy + 12) * S),
+                       name, font=font(15), fill=INK)
+                box_x = inner_x + inner_w - 28
+                d.rounded_rectangle(
+                    [box_x * S, (cy + 12) * S,
+                     (box_x + 24) * S, (cy + 36) * S],
+                    4 * S, fill=INK if checked else CARD,
+                    outline=BORDER, width=S)
+                if checked:
+                    d.text(((box_x + 5) * S, (cy + 13) * S),
+                           "✓", font=font(13, bold=True),
+                           fill=(255, 255, 255))
+                cy += row_h
+        else:
+            d.text((inner_x * S, (cy + 14) * S),
+                   "該当するアプリがありません",
+                   font=font(15), fill=MUTED)
+            cy += 44
+        assert top >= clip_top, "card title clipped away"
+        assert field_y + 52 <= bar_top, \
+            "search field overlaps bottom bar"
+        assert cy <= bar_top - 8, \
+            "filtered list overlaps bottom bar"
+        d.rectangle([0, 0, w * S, status * S], fill=BG)
+        d.rectangle([0, status * S, w * S,
+                     (status + 48) * S], fill=INK)
+        d.text((16 * S, (status + 24 - 17 * FS / 2) * S),
+               "アプリショートカット設定",
+               font=font(17, bold=True),
+               fill=(255, 255, 255))
+        d.rectangle([0, (vh - ime) * S, w * S, vh * S],
+                    fill=(210, 214, 219))
+        d.text((16 * S, (vh - ime + 16) * S), "キーボード",
+               font=font(13), fill=MUTED)
+        drawn_top = bottom_action_bar(d, vh, nav=0, ime=ime)
+        assert drawn_top == bar_top
+        name = (f"shortcut-config-320-font13-{suffix}"
+                "-keyboard.png")
+        img.save(os.path.join(OUT, name))
+        print(name, "field", field_y, "ends", cy,
+              "bar top", bar_top)
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     preview_main()
     preview_calendar_config()
     preview_shortcut_config()
     preview_shortcut_config(loading=True)
+    preview_shortcut_config_keyboard()
+    preview_shortcut_config_search_keyboard()
     preview_calendar_widget()
     preview_shortcut_widget()
     return 0

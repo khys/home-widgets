@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -70,7 +69,6 @@ class CalendarWidgetConfigureActivity : ComponentActivity() {
                             .fillMaxWidth()
                             .weight(1f)
                             .verticalScroll(rememberScrollState())
-                            .navigationBarsPadding()
                             .padding(
                                 horizontal = 2.dp,
                                 vertical = 10.dp,
@@ -97,21 +95,13 @@ class CalendarWidgetConfigureActivity : ComponentActivity() {
                                 )
                             }
                         }
-
-                        Column(
-                            modifier = Modifier.padding(
-                                horizontal = 14.dp,
-                            ),
-                        ) {
-                            FlatButton("保存", onClick = {
-                                save(selectedWeeks)
-                            })
-                            FlatOutlinedButton(
-                                "キャンセル",
-                                onClick = { finish() },
-                            )
-                        }
                     }
+
+                    // 保存・キャンセルは下部固定バー（常時表示）。
+                    FlatBottomActionBar(
+                        onSave = { save(selectedWeeks) },
+                        onCancel = { finish() },
+                    )
                 }
             }
         }

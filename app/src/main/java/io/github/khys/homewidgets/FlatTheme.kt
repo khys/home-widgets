@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -12,7 +13,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -34,6 +40,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -315,6 +323,63 @@ fun FlatTextField(
     )
 }
 
+/**
+ * 一覧の絞り込み用検索欄。入力で即時絞り込み、右端の × で
+ * 空に戻す（空なら × は出さない）。見た目は FlatTextField と
+ * 同じ白地・薄灰枠・影なし。検索対象は呼び出し側の表示だけ
+ * で、選択状態には触れない。
+ */
+@Composable
+fun FlatSearchField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    hint: String,
+    modifier: Modifier = Modifier,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        placeholder = { Text(hint, color = FlatColors.Grey, fontSize = 15.sp) },
+        singleLine = true,
+        shape = FlatButtonShape,
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = FlatColors.Surface,
+            unfocusedContainerColor = FlatColors.Surface,
+            focusedBorderColor = FlatColors.Navy,
+            unfocusedBorderColor = FlatColors.Border,
+            focusedTextColor = FlatColors.Navy,
+            unfocusedTextColor = FlatColors.Navy,
+            cursorColor = FlatColors.Navy,
+        ),
+        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+            imeAction = androidx.compose.ui.text.input.ImeAction.Search,
+        ),
+        trailingIcon = if (value.isEmpty()) {
+            null
+        } else {
+            {
+                Box(
+                    modifier = Modifier
+                        .semantics {
+                            contentDescription = "検索をクリア"
+                        }
+                        .clickable { onValueChange("") }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                ) {
+                    Text(
+                        "×",
+                        fontSize = 16.sp,
+                        color = FlatColors.Grey,
+                    )
+                }
+            }
+        },
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+    )
+}
+
 /** 紺地・白文字のタイトルバー。全画面共通（高さは Logic.BAR_HEIGHT_DP）。 */
 @Composable
 fun FlatTitleBar(title: String) {
@@ -387,4 +452,57 @@ fun FlatCheckbox(
             uncheckedColor = FlatColors.Grey,
         ),
     )
+}
+
+/**
+ * 設定画面下部の固定アクションバー: 保存＋キャンセルを
+ * スクロール位置によらず常時見える位置に置く（長い一覧の
+ * 末尾までスクロールしないと保存できない形にしない）。
+ * 白地＋上部の薄い区切り線でコンテンツと分け、影は付けない。
+ * キャンセルが従（左・薄灰）、保存が主（右・紺）。
+ *
+ * 下部 inset はここだけで処理する: ナビゲーションバーと
+ * キーボード（IME）の和集合ぶん空けるので、キーボード表示時は
+ * バーがキーボードの上に乗り、二重にも空かない。呼び出し側の
+ * スクロール領域には navigationBarsPadding を付けないこと。
+ * バーはレイアウトフロー内にあるため、一覧の末尾がバーの
+ * 下に隠れることはない。
+ */
+@Composable
+fun FlatBottomActionBar(
+    onSave: () -> Unit,
+    onCancel: () -> Unit,
+    saveLabel: String = "保存",
+    cancelLabel: String = "キャンセル",
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(FlatColors.Surface)
+            .windowInsetsPadding(
+                WindowInsets.navigationBars
+                    .union(WindowInsets.ime)
+            ),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(FlatColors.Border)
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(modifier = Modifier.weight(1f)) {
+                FlatOutlinedButton(cancelLabel, onClick = onCancel)
+            }
+            Spacer(Modifier.width(12.dp))
+            Box(modifier = Modifier.weight(1f)) {
+                FlatButton(saveLabel, onClick = onSave)
+            }
+        }
+    }
 }

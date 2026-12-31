@@ -360,6 +360,71 @@ public final class LogicTest {
         check("empty day no chips", emptyChips, 0);
         check("empty day no overflow", overflow[1][0], 0);
 
+        // ---- app search (configure screen filter) ----
+        String[] appLabels = {"カレンダー", "Google マップ",
+                "ブラウザ", "天気予報", "Maps Go"};
+        check("search empty query all",
+                Logic.filterAppIndexes(appLabels, "").length,
+                5);
+        check("search blank query all",
+                Logic.filterAppIndexes(appLabels, "  ").length,
+                5);
+        check("search null query all",
+                Logic.filterAppIndexes(appLabels, null).length,
+                5);
+        check("search substring",
+                Logic.filterAppIndexes(appLabels, "マップ")[0],
+                1);
+        check("search case-insensitive",
+                Logic.filterAppIndexes(appLabels, "google")
+                        .length,
+                1);
+        check("search case-insensitive upper",
+                Logic.filterAppIndexes(appLabels, "MAPS")
+                        .length,
+                1);
+        check("search fullwidth query",
+                Logic.filterAppIndexes(appLabels, "Ｇｏｏｇｌｅ")
+                        .length,
+                1);
+        check("search hiragana finds katakana",
+                Logic.filterAppIndexes(appLabels, "かれんだー")
+                        .length,
+                1);
+        check("search katakana finds katakana",
+                Logic.filterAppIndexes(appLabels, "ブラウザ")
+                        .length,
+                1);
+        check("search hiragana partial",
+                Logic.filterAppIndexes(appLabels, "ぶらう")
+                        .length,
+                1);
+        check("search spacing ignored",
+                Logic.filterAppIndexes(appLabels,
+                        "googleマップ").length,
+                1);
+        check("search kanji substring",
+                Logic.filterAppIndexes(appLabels, "天気")
+                        .length,
+                1);
+        check("search no match",
+                Logic.filterAppIndexes(appLabels, "存在しない")
+                        .length,
+                0);
+        check("search null labels",
+                Logic.filterAppIndexes(null, "a").length, 0);
+        checkTrue("search matches empty query",
+                Logic.appSearchMatches("何か", ""));
+        checkTrue("search label null no match",
+                !Logic.appSearchMatches(null, "a"));
+        // Order is preserved and indexes point at the
+        // original list, so hidden selections are untouched.
+        int[] mHits = Logic.filterAppIndexes(
+                new String[] {"Alpha", "Beta", "Alphabet"},
+                "alpha");
+        check("search order preserved",
+                mHits[0] + "," + mHits[1], "0,2");
+
         // ---- log hygiene ----
         check("mask email",
                 Logic.maskSensitive("mail a.b@example.com end"),

@@ -7,6 +7,7 @@ cd "$(dirname "$0")/.."
 bash tests/check-flat-buttons.sh
 bash tests/check-compose-insets.sh
 bash tests/check-screen-previews.sh
+bash tests/check-config-bottom-bar.sh
 python3 tests/check-remoteviews-methods.py
 TC="${ANDROID_TOOLCHAIN:-$HOME/workspace/android-toolchain}"
 if [ -z "$JAVA_HOME" ] && [ -x "$TC/jdk/bin/javac" ]; then

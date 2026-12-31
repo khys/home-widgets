@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -34,6 +33,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberUpdatedState
@@ -67,6 +67,10 @@ import kotlin.math.roundToInt
  * 新規配置で戻るとウィジェットは消え、再設定で戻ると前回の選択が残る
  * （保存を押すまで何も書かない）。渡された appWidgetId がこのアプリの
  * ショートカットプロバイダのものか確認してから読み書きする。
+ *
+ * アプリ一覧は表示名で検索して絞り込める（大文字小文字・
+ * カタカナ/ひらがなの揺れは吸収）。絞り込みは表示だけで、
+ * 検索で隠れた選択済みアプリのチェックや順序は変わらない。
  *
  * Webサイトの追加は手入力だけ（候補と混ぜない）。https のURLだけ
  * 受け付け、不正な入力は理由を表示して追加させない。表示名とURLは
@@ -115,6 +119,12 @@ class ShortcutWidgetConfigureActivity : ComponentActivity() {
                 var webUrl by remember { mutableStateOf("") }
                 var webError by remember {
                     mutableStateOf<String?>(null)
+                }
+                // アプリ一覧の検索語。絞り込みは表示だけで、
+                // 選択中タイル・チェック状態・順序には
+                // 触れない（隠れた選択済みも保持される）。
+                var appQuery by rememberSaveable {
+                    mutableStateOf("")
                 }
                 // アプリ一覧は取得完了まで null（読み込み中）。
                 // 個数・選択中・Web追加はその前から操作できる。
@@ -181,7 +191,6 @@ class ShortcutWidgetConfigureActivity : ComponentActivity() {
                             .fillMaxWidth()
                             .weight(1f)
                             .verticalScroll(rememberScrollState())
-                            .navigationBarsPadding()
                             .padding(
                                 horizontal = 2.dp,
                                 vertical = 10.dp,
@@ -327,6 +336,17 @@ class ShortcutWidgetConfigureActivity : ComponentActivity() {
                                 "チェックした順に、選択中のタイルの" +
                                     "末尾へ追加されます"
                             )
+                            // 検索欄はこの一覧専用なので、カードの
+                            // 上部に置いて一覧と一緒にスクロール
+                            // させる（画面上部に固定すると、他の
+                            // カードの操作中も場所を取り続ける）。
+                            // 読み込み中も出しておき、先に入力した
+                            // 検索語は一覧が来たらそのまま効く。
+                            FlatSearchField(
+                                value = appQuery,
+                                onValueChange = { appQuery = it },
+                                hint = "アプリ名で検索",
+                            )
                             val loadedApps = apps
                             if (loadedApps == null) {
                                 Row(
@@ -351,7 +371,38 @@ class ShortcutWidgetConfigureActivity : ComponentActivity() {
                                     )
                                 }
                             } else {
-                                for (app in loadedApps) {
+                                // 絞り込みは表示だけ。チェック状態は
+                                // entries から引くので、検索で隠れた
+                                // 選択済みアプリもそのまま保持される。
+                                val visibleApps = remember(
+                                    loadedApps, appQuery
+                                ) {
+                                    val labels = loadedApps
+                                        .map { it[1] }
+                                        .toTypedArray()
+                                    Logic.filterAppIndexes(
+                                        labels, appQuery
+                                    ).map { loadedApps[it] }
+                                }
+                                if (appQuery.isNotBlank()) {
+                                    NoteText(
+                                        visibleApps.size.toString() +
+                                            "件が該当（全" +
+                                            loadedApps.size.toString() +
+                                            "件）"
+                                    )
+                                }
+                                if (visibleApps.isEmpty()) {
+                                    Text(
+                                        "該当するアプリがありません",
+                                        fontSize = 15.sp,
+                                        color = FlatColors.Grey,
+                                        modifier = Modifier.padding(
+                                            vertical = 14.dp,
+                                        ),
+                                    )
+                                }
+                                for (app in visibleApps) {
                                     AppRow(
                                         activity = this@ShortcutWidgetConfigureActivity,
                                         pkg = app[0],
@@ -367,21 +418,13 @@ class ShortcutWidgetConfigureActivity : ComponentActivity() {
                                 }
                             }
                         }
-
-                        Column(
-                            modifier = Modifier.padding(
-                                horizontal = 14.dp,
-                            ),
-                        ) {
-                            FlatButton("保存", onClick = {
-                                save(entries, tileCount)
-                            })
-                            FlatOutlinedButton(
-                                "キャンセル",
-                                onClick = { finish() },
-                            )
-                        }
                     }
+
+                    // 保存・キャンセルは下部固定バー（常時表示）。
+                    FlatBottomActionBar(
+                        onSave = { save(entries, tileCount) },
+                        onCancel = { finish() },
+                    )
                 }
             }
         }

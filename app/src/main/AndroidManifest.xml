@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- versionCode 6 / versionName 0.6 — keep in sync with app/build.gradle -->
+<!-- versionCode 7 / versionName 0.7 — keep in sync with app/build.gradle -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
     <!-- Diagnostic report sending. -->
@@ -146,6 +146,7 @@
             android:name="io.github.khys.homewidgets.CalendarWidgetConfigureActivity"
             android:exported="true"
             android:label="カレンダーウィジェット設定"
+            android:windowSoftInputMode="adjustResize"
             android:theme="@style/AppTheme">
             <intent-filter>
                 <action
@@ -170,6 +171,7 @@
             android:name="io.github.khys.homewidgets.ShortcutWidgetConfigureActivity"
             android:exported="true"
             android:label="アプリショートカット設定"
+            android:windowSoftInputMode="adjustResize"
             android:theme="@style/AppTheme">
             <intent-filter>
                 <action
