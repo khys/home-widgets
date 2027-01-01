@@ -473,27 +473,26 @@ public final class LogicTest {
                 size[0] + "x" + size[1], "340x100");
 
         // ---- calendar day-tap target ----
-        check("day tap with Lifebear opens Lifebear",
-                Logic.calendarOpenTarget(true),
-                Logic.CALENDAR_OPEN_LIFEBEAR);
-        check("day tap without Lifebear is generic",
-                Logic.calendarOpenTarget(false),
-                Logic.CALENDAR_OPEN_GENERIC);
-        // Stored choice: missing/corrupt values (settings
-        // written before the choice existed) mean auto.
-        check("open choice missing is auto",
+        // Stored values: "default" is the configure
+        // screen's auto (device default calendar),
+        // "auto" is the legacy pre-v0.11
+        // Lifebear-preferring value kept for existing
+        // instances, otherwise a chosen package.
+        // Missing/corrupt values (settings written
+        // before the choice existed) mean legacy auto.
+        check("open choice missing is legacy auto",
                 Logic.normalizeCalendarOpenChoice(null),
                 Logic.CALENDAR_OPEN_AUTO);
-        check("open choice empty is auto",
+        check("open choice empty is legacy auto",
                 Logic.normalizeCalendarOpenChoice(""),
                 Logic.CALENDAR_OPEN_AUTO);
-        check("open choice corrupt is auto",
+        check("open choice corrupt is legacy auto",
                 Logic.normalizeCalendarOpenChoice("not a pkg!"),
                 Logic.CALENDAR_OPEN_AUTO);
-        check("open choice auto kept",
+        check("open choice legacy auto kept",
                 Logic.normalizeCalendarOpenChoice("auto"),
                 Logic.CALENDAR_OPEN_AUTO);
-        check("open choice default kept",
+        check("open choice default (auto) kept",
                 Logic.normalizeCalendarOpenChoice("default"),
                 Logic.CALENDAR_OPEN_DEFAULT);
         check("open choice package kept",
@@ -501,22 +500,54 @@ public final class LogicTest {
                         "com.example.calendar"),
                 "com.example.calendar");
         // Save/read round trip through the normalizer, as
-        // the prefs storage does.
+        // the prefs storage does, for every value kind.
+        check("open choice round trip legacy auto",
+                Logic.normalizeCalendarOpenChoice(
+                        Logic.normalizeCalendarOpenChoice(
+                                "auto")),
+                "auto");
+        check("open choice round trip default",
+                Logic.normalizeCalendarOpenChoice(
+                        Logic.normalizeCalendarOpenChoice(
+                                "default")),
+                "default");
         check("open choice round trip app",
                 Logic.normalizeCalendarOpenChoice(
                         Logic.normalizeCalendarOpenChoice(
                                 "jp.co.lifebear")),
                 "jp.co.lifebear");
-        check("open kind auto",
+        // Migration at the configure screen: stored
+        // value wins; no value + existing state keeps
+        // legacy auto; no value + no state (brand-new
+        // placement) starts on auto/default.
+        check("initial stored default wins",
+                Logic.initialCalendarOpenChoice(
+                        "default", true),
+                Logic.CALENDAR_OPEN_DEFAULT);
+        check("initial stored legacy auto wins",
+                Logic.initialCalendarOpenChoice(
+                        "auto", true),
+                Logic.CALENDAR_OPEN_AUTO);
+        check("initial stored package wins",
+                Logic.initialCalendarOpenChoice(
+                        "com.example.calendar", true),
+                "com.example.calendar");
+        check("initial missing with state is legacy",
+                Logic.initialCalendarOpenChoice(null, true),
+                Logic.CALENDAR_OPEN_AUTO);
+        check("initial missing new placement is auto",
+                Logic.initialCalendarOpenChoice(null, false),
+                Logic.CALENDAR_OPEN_DEFAULT);
+        check("open kind legacy auto",
                 Logic.calendarOpenKind("auto"), "auto");
         check("open kind default",
                 Logic.calendarOpenKind("default"), "default");
         check("open kind app hides package",
                 Logic.calendarOpenKind("com.example.calendar"),
                 Logic.CALENDAR_OPEN_APP);
-        check("open kind corrupt is auto",
+        check("open kind corrupt is legacy auto",
                 Logic.calendarOpenKind(null), "auto");
-        checkTrue("open package null for auto",
+        checkTrue("open package null for legacy auto",
                 Logic.calendarOpenPackage("auto") == null);
         checkTrue("open package null for default",
                 Logic.calendarOpenPackage("default") == null);
@@ -524,19 +555,45 @@ public final class LogicTest {
                 Logic.calendarOpenPackage(
                         "com.example.calendar"),
                 "com.example.calendar");
-        // Target branches: auto x Lifebear, default,
-        // chosen present/absent.
-        check("auto with Lifebear opens Lifebear",
+        // Display: legacy auto shows as Lifebear chosen
+        // when installed, as auto (no package) when not.
+        check("display legacy auto with Lifebear",
+                Logic.calendarOpenDisplayPackage(
+                        "auto", true),
+                Logic.LIFEBEAR_PACKAGE);
+        checkTrue("display legacy auto without Lifebear",
+                Logic.calendarOpenDisplayPackage(
+                        "auto", false) == null);
+        checkTrue("display missing with Lifebear",
+                Logic.LIFEBEAR_PACKAGE.equals(
+                        Logic.calendarOpenDisplayPackage(
+                                null, true)));
+        checkTrue("display default is auto row",
+                Logic.calendarOpenDisplayPackage(
+                        "default", true) == null);
+        check("display chosen package",
+                Logic.calendarOpenDisplayPackage(
+                        "com.example.calendar", true),
+                "com.example.calendar");
+        // Target branches: legacy auto x Lifebear,
+        // default (auto), chosen present/absent.
+        check("legacy auto with Lifebear opens Lifebear",
                 Logic.calendarOpenTarget("auto", true, false),
                 Logic.CALENDAR_OPEN_LIFEBEAR);
-        check("auto without Lifebear is generic",
+        check("legacy auto without Lifebear is generic",
                 Logic.calendarOpenTarget("auto", false, false),
                 Logic.CALENDAR_OPEN_GENERIC);
-        check("default ignores Lifebear",
+        check("missing choice with Lifebear is legacy",
+                Logic.calendarOpenTarget(null, true, false),
+                Logic.CALENDAR_OPEN_LIFEBEAR);
+        check("missing choice without Lifebear generic",
+                Logic.calendarOpenTarget(null, false, false),
+                Logic.CALENDAR_OPEN_GENERIC);
+        check("auto/default ignores Lifebear",
                 Logic.calendarOpenTarget(
                         "default", true, false),
                 Logic.CALENDAR_OPEN_GENERIC);
-        check("default without Lifebear is generic",
+        check("auto/default without Lifebear generic",
                 Logic.calendarOpenTarget(
                         "default", false, false),
                 Logic.CALENDAR_OPEN_GENERIC);
@@ -548,13 +605,14 @@ public final class LogicTest {
                 Logic.calendarOpenTarget(
                         "com.example.calendar", true, false),
                 Logic.CALENDAR_OPEN_GENERIC);
+        check("chosen Lifebear present opens chosen",
+                Logic.calendarOpenTarget(
+                        "jp.co.lifebear", true, true),
+                Logic.CALENDAR_OPEN_CHOSEN);
         check("chosen Lifebear absent falls back generic",
                 Logic.calendarOpenTarget(
                         "jp.co.lifebear", false, false),
                 Logic.CALENDAR_OPEN_GENERIC);
-        check("corrupt choice behaves as auto",
-                Logic.calendarOpenTarget(null, true, false),
-                Logic.CALENDAR_OPEN_LIFEBEAR);
 
         // ---- calendar maths: 2026-12-28 is a Monday ----
         long day = Logic.calendarEpochDay(2026, 12, 28);

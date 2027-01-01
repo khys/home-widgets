@@ -35,11 +35,12 @@ import java.util.List;
  * week when tapped, the arrows at its right end page by
  * one week (never before the current week), and a day
  * tap opens that day in the app chosen per instance in
- * the configure screen: automatically (Lifebear when
- * installed, dated intent addressed to it, plain launch
- * as fallback; otherwise the generic dated intent), the
- * device's default calendar app, or one chosen calendar
- * app.
+ * the configure screen: auto (the device's default
+ * calendar app via the generic dated intent) or one
+ * chosen calendar app (dated intent addressed to it,
+ * plain launch as fallback). Instances configured
+ * before v0.11 keep the old Lifebear-preferring auto
+ * until reconfigured.
  *
  * Events come from CalendarContract.Instances over the
  * visible range (recurrences expanded by the provider),
@@ -80,14 +81,14 @@ final class CalendarWidgetSupport {
     static final String KIND_DAY = "day";
     static final String KIND_PERMISSION = "permission";
 
-    /** Lifebear: the "auto" day-tap choice prefers it
-     *  when installed (it does not handle the generic
-     *  dated intent, so it never shows in the app
-     *  chooser, and the configure screen lists it
-     *  explicitly). Declared in the manifest's <queries>
-     *  for package visibility. */
+    /** Lifebear: listed explicitly as a day-tap
+     *  candidate when installed (it does not handle the
+     *  generic dated intent, so it never shows in the
+     *  app chooser), and the legacy pre-v0.11 "auto"
+     *  value still prefers it. Declared in the
+     *  manifest's <queries> for package visibility. */
     private static final String LIFEBEAR_PACKAGE =
-            "jp.co.lifebear";
+            Logic.LIFEBEAR_PACKAGE;
 
     private static final String[] WEEKDAY_LABELS =
             {"月", "火", "水", "木", "金", "土", "日"};
@@ -141,11 +142,15 @@ final class CalendarWidgetSupport {
     // ---- day-tap app choice (per instance) ----
     // Stored beside the weeks/start state, under its own
     // key, so settings written before the choice existed
-    // simply have no value and resolve to "auto" (the
-    // previous behaviour), and an older version reading
-    // the state ignores the extra key. The value is
-    // "auto", "default", or a package name; the package
-    // name never enters logs or diagnostic reports.
+    // simply have no value and resolve to the legacy
+    // "auto" (Lifebear-preferring, the previous
+    // behaviour), and an older version reading the state
+    // ignores the extra key. The value is "default"
+    // (the configure screen's auto), legacy "auto", or a
+    // package name; older versions interpret all three
+    // the same way, so downgrading keeps the behaviour.
+    // The package name never enters logs or diagnostic
+    // reports.
 
     private static String openPrefKey(int appWidgetId) {
         return prefKey(appWidgetId) + "-open";
@@ -156,6 +161,26 @@ final class CalendarWidgetSupport {
         return Logic.normalizeCalendarOpenChoice(
                 prefs(ctx).getString(
                         openPrefKey(appWidgetId), null));
+    }
+
+    /** Choice the configure screen starts from: a
+     *  brand-new placement (no stored state yet) starts
+     *  on auto, an existing instance without a stored
+     *  choice keeps the legacy Lifebear-preferring
+     *  behaviour. */
+    static String loadOpenChoiceForConfigure(Context ctx,
+            int appWidgetId) {
+        SharedPreferences p = prefs(ctx);
+        return Logic.initialCalendarOpenChoice(
+                p.getString(openPrefKey(appWidgetId), null),
+                p.contains(prefKey(appWidgetId)));
+    }
+
+    /** Whether Lifebear is installed (launchable). */
+    static boolean lifebearInstalled(Context ctx) {
+        return ctx.getPackageManager()
+                .getLaunchIntentForPackage(
+                        LIFEBEAR_PACKAGE) != null;
     }
 
     static void saveOpenChoice(Context ctx, int appWidgetId,
@@ -170,7 +195,7 @@ final class CalendarWidgetSupport {
      *  answering MAIN + CATEGORY_APP_CALENDAR, plus
      *  Lifebear explicitly when installed (it does not
      *  answer that category, so the query alone would
-     *  miss the very app "auto" prefers). This app itself
+     *  miss it). This app itself
      *  is excluded. Package visibility comes from the
      *  manifest <queries> entries; no broad package
      *  permission is used. */
@@ -641,9 +666,10 @@ final class CalendarWidgetSupport {
 
     /** Open the tapped day in the app this instance is
      *  configured for (Logic.calendarOpenTarget decides):
-     *  auto prefers Lifebear, default is the generic
-     *  dated intent, a chosen app gets the dated intent
-     *  addressed to it. Addressed attempts fall back to
+     *  auto ("default") is the generic dated intent, a
+     *  chosen app gets the dated intent addressed to
+     *  it, and the legacy "auto" value still prefers
+     *  Lifebear. Addressed attempts fall back to
      *  that app's plain launch, then to the generic
      *  dated intent and a plain calendar-category launch,
      *  with a toast when no calendar app exists. Only

@@ -36,8 +36,8 @@ import kotlinx.coroutines.withContext
 /**
  * カレンダーウィジェット設定画面: 配置時と、ランチャーが対応していれば
  * 長押しの再設定で表示される。今週から何週分を表示するか（2〜6週、
- * 既定4週）と、日タップで開くアプリ（自動＝ライフベア優先／既定の
- * カレンダーアプリ／個別のカレンダーアプリ）を選び、選択は
+ * 既定4週）と、日タップで開くアプリ（自動＝既定のカレンダー
+ * アプリ／個別のカレンダーアプリ）を選び、選択は
  * appWidgetId ごとに CalendarWidgetSupport が保存する。
  *
  * 設定画面の約束は他のウィジェット画面と同じ: 結果は最初 CANCELED なので、
@@ -46,8 +46,11 @@ import kotlinx.coroutines.withContext
  * カレンダープロバイダのものか確認してから読み書きする。
  *
  * 開くアプリの候補一覧は取得が重いので、画面を先に出してから
- * バックグラウンドで取得する（取得中は読み込み中表示。自動・既定の
- * 選択と週数はその前から操作できる）。選んだアプリのパッケージ名は
+ * バックグラウンドで取得する（取得中は読み込み中表示。自動の
+ * 選択と週数はその前から操作できる）。v0.11より前の自動
+ * （ライフベア優先）は、ライフベアが入っていればライフベア選択
+ * として表示し、無ければ自動表示になる（開く先は変わらない）。
+ * 選んだアプリのパッケージ名は
  * ログ・診断レポートに含めない（選択種別だけ記録する）。
  *
  * 画面だけ Jetpack Compose 化（v0.3）。保存・再描画は既存 Java のまま。
@@ -69,12 +72,18 @@ class CalendarWidgetConfigureActivity : ComponentActivity() {
         }
         val initialWeeks =
             CalendarWidgetSupport.loadState(this, appWidgetId)[0].toInt()
-        val initialChoice =
-            CalendarWidgetSupport.loadOpenChoice(this, appWidgetId)
+        val initialChoice = CalendarWidgetSupport
+            .loadOpenChoiceForConfigure(this, appWidgetId)
+        val lifebearInstalled =
+            CalendarWidgetSupport.lifebearInstalled(this)
         // 選択中のアプリ名だけ先に解決する（1件なので
         // すぐ終わる）。候補一覧の取得は画面を出した後。
-        val initialChoiceLabel =
-            Logic.calendarOpenPackage(initialChoice)?.let { pkg ->
+        // 旧自動（ライフベア優先）はライフベア選択として
+        // 表示する。
+        val initialChoiceLabel = Logic
+            .calendarOpenDisplayPackage(
+                initialChoice, lifebearInstalled
+            )?.let { pkg ->
                 ShortcutWidgetSupport.appLabel(this, pkg)
             }
 
@@ -83,7 +92,8 @@ class CalendarWidgetConfigureActivity : ComponentActivity() {
                 var selectedWeeks by rememberSaveable {
                     mutableIntStateOf(initialWeeks)
                 }
-                // 日タップで開くアプリ: "auto" / "default" /
+                // 日タップで開くアプリ: "default"（自動）/
+                // 旧 "auto"（ライフベア優先、既存配置のみ）/
                 // 選択したアプリのパッケージ名。
                 var openChoice by rememberSaveable {
                     mutableStateOf(initialChoice)
@@ -144,23 +154,19 @@ class CalendarWidgetConfigureActivity : ComponentActivity() {
                             Spacer(Modifier.height(4.dp))
                             NoteText(
                                 "日付をタップしたときに開くアプリです。" +
-                                    "自動は、ライフベアが入っていれば" +
-                                    "ライフベア、無ければ既定の" +
-                                    "カレンダーアプリを開きます。"
+                                    "自動は、既定のカレンダーアプリを" +
+                                    "開きます。"
                             )
                             FlatSelectableRow(
-                                label = "自動（ライフベア優先）",
+                                label = "自動（既定のカレンダーアプリ）",
+                                // 旧自動でライフベアが無い端末は
+                                // 開く先が同じなので自動表示。
+                                // 触らず保存すれば旧値のまま残る。
                                 selected = openChoice ==
-                                    Logic.CALENDAR_OPEN_AUTO,
-                                onClick = {
-                                    openChoice =
-                                        Logic.CALENDAR_OPEN_AUTO
-                                },
-                            )
-                            FlatSelectableRow(
-                                label = "既定のカレンダーアプリ",
-                                selected = openChoice ==
-                                    Logic.CALENDAR_OPEN_DEFAULT,
+                                    Logic.CALENDAR_OPEN_DEFAULT ||
+                                    (openChoice ==
+                                        Logic.CALENDAR_OPEN_AUTO &&
+                                        !lifebearInstalled),
                                 onClick = {
                                     openChoice =
                                         Logic.CALENDAR_OPEN_DEFAULT
@@ -171,9 +177,10 @@ class CalendarWidgetConfigureActivity : ComponentActivity() {
                                 // 選択中の個別アプリは、候補が
                                 // 来る前でも選択状態が見える
                                 // よう先に出す。
-                                val chosenPkg =
-                                    Logic.calendarOpenPackage(
-                                        openChoice
+                                val chosenPkg = Logic
+                                    .calendarOpenDisplayPackage(
+                                        openChoice,
+                                        lifebearInstalled,
                                     )
                                 if (chosenPkg != null) {
                                     FlatSelectableRow(
@@ -209,8 +216,14 @@ class CalendarWidgetConfigureActivity : ComponentActivity() {
                                 for (app in loadedApps) {
                                     FlatSelectableRow(
                                         label = app[1],
+                                        // 旧自動はライフベア選択
+                                        // として表示する。
                                         selected =
-                                            openChoice == app[0],
+                                            openChoice == app[0] ||
+                                            (openChoice ==
+                                                Logic.CALENDAR_OPEN_AUTO &&
+                                                app[0] ==
+                                                Logic.LIFEBEAR_PACKAGE),
                                         onClick = {
                                             openChoice = app[0]
                                         },
@@ -221,9 +234,10 @@ class CalendarWidgetConfigureActivity : ComponentActivity() {
                                 // 状態が見えて変更できるよう
                                 // 行を残す。開けなければ既定へ
                                 // フォールバックする。
-                                val chosenPkg =
-                                    Logic.calendarOpenPackage(
-                                        openChoice
+                                val chosenPkg = Logic
+                                    .calendarOpenDisplayPackage(
+                                        openChoice,
+                                        lifebearInstalled,
                                     )
                                 if (chosenPkg != null &&
                                     loadedApps.none {
@@ -246,7 +260,7 @@ class CalendarWidgetConfigureActivity : ComponentActivity() {
                                 if (loadedApps.isEmpty()) {
                                     NoteText(
                                         "選べるカレンダーアプリが" +
-                                            "ありません。自動か既定を" +
+                                            "ありません。自動を" +
                                             "選んでください。"
                                     )
                                 }

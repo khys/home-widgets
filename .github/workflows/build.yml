@@ -1,13 +1,10 @@
 # push / pull request: JVMテストと署名なし（デバッグ鍵）APKビルド。
 # workflow_dispatch（release_aab=true、既定）か v* タグ push:
-#   上記に加えて統一鍵で署名した AAB（bundleRelease）を作り、
-#   署名検証のうえアーティファクトとして保存する。Playへの
-#   アップロードはしない。
-# 鍵はリポジトリの Actions Secrets にのみ置く（値はここに書かない）:
-#   MUSE_UNIFIED_KEYSTORE_B64       統一鍵 keystore の base64
-#   MUSE_UNIFIED_KEYSTORE_PASSWORD  そのパスワード
-# Secrets 未登録でも push / pull request のテストと署名なしビルドは
-# 通る（署名AABのステップだけが Secrets を要求する）。
+#   上記に加えて未署名の AAB（bundleRelease）を作り、
+#   アーティファクトとして保存する。Playへのアップロードはしない。
+# このリポジトリは public のため署名鍵を Actions Secrets に置かない
+# （署名分離）。未署名AABをVMで統一鍵署名してから Play へ出す。
+# 鍵の原本は Bitwarden signing プロジェクト（値はここに書かない）。
 name: Build
 
 concurrency:
@@ -17,15 +14,15 @@ concurrency:
 on:
   push:
     paths-ignore:
-      - "**/*.md"
-      - "docs/**"
+      - \"**/*.md\"
+      - \"docs/**\"
     branches: [main]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
     inputs:
       release_aab:
-        description: "統一鍵署名済みAABも作る"
+        description: "未署名AABも作る（署名はVMで）"
         type: boolean
         default: true
 
@@ -37,7 +34,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      SIGN_AAB: ${{ (github.event_name == 'workflow_dispatch' && inputs.release_aab) || startsWith(github.ref, 'refs/tags/v') }}
+      BUILD_AAB: ${{ (github.event_name == 'workflow_dispatch' && inputs.release_aab) || startsWith(github.ref, 'refs/tags/v') }}
     steps:
       - uses: actions/checkout@v7
 
@@ -82,49 +79,27 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
           retention-days: 30
 
-      - name: Restore signing key from secrets
-        if: env.SIGN_AAB == 'true'
-        env:
-          KEYSTORE_B64: ${{ secrets.MUSE_UNIFIED_KEYSTORE_B64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.MUSE_UNIFIED_KEYSTORE_PASSWORD }}
-        run: |
-          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
-            echo "ERROR: MUSE_UNIFIED_KEYSTORE_B64 / MUSE_UNIFIED_KEYSTORE_PASSWORD secret is not registered" >&2
-            exit 1
-          fi
-          umask 077
-          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/muse-unified.keystore"
-          chmod 600 "$RUNNER_TEMP/muse-unified.keystore"
-
-      - name: Build signed release AAB
-        if: env.SIGN_AAB == 'true'
-        env:
-          KEYSTORE_PATH: ${{ runner.temp }}/muse-unified.keystore
-          KEYSTORE_PASSWORD: ${{ secrets.MUSE_UNIFIED_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: muse
+      - name: Build unsigned release AAB
+        if: env.BUILD_AAB == 'true'
         run: gradle :app:bundleRelease --stacktrace
 
-      - name: Verify AAB signature
-        if: env.SIGN_AAB == 'true'
-        env:
-          EXPECTED_SHA256: "85:A5:B4:D2:11:1E:6C:0C:04:E4:00:55:27:E6:04:B6:A2:BB:A4:2D:35:74:11:07:73:E5:BD:D5:58:DD:A0:16"
+      - name: Check unsigned AAB
+        if: env.BUILD_AAB == 'true'
         run: |
           AAB="$(ls app/build/outputs/bundle/release/*.aab)"
-          jarsigner -verify "$AAB"
-          keytool -printcert -jarfile "$AAB" > "$RUNNER_TEMP/cert.txt"
-          grep -E "SHA256|Owner" "$RUNNER_TEMP/cert.txt" || true
-          grep -qi "$EXPECTED_SHA256" "$RUNNER_TEMP/cert.txt"
-          echo "AAB signature verified (unified key): $AAB"
+          # 未署名であること（署名はVMで統一鍵を使って行う）。
+          if jarsigner -verify "$AAB" 2>/dev/null | grep -q "jar verified"; then
+            echo "ERROR: AAB is already signed" >&2
+            exit 1
+          fi
+          echo "unsigned AAB ready for VM signing: $AAB"
           sha256sum "$AAB"
 
-      - name: Upload signed release AAB
-        if: env.SIGN_AAB == 'true'
+      - name: Upload unsigned release AAB
+        if: env.BUILD_AAB == 'true'
         uses: actions/upload-artifact@v7
         with:
-          name: HomeWidgets-release-aab
+          name: HomeWidgets-release-aab-unsigned
           path: app/build/outputs/bundle/release/*.aab
           retention-days: 30
 
-      - name: Remove restored signing key
-        if: always() && env.SIGN_AAB == 'true'
-        run: rm -f "$RUNNER_TEMP/muse-unified.keystore"

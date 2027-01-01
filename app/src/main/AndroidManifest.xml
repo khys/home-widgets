@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- versionCode 10 / versionName 0.10 — keep in sync with app/build.gradle -->
+<!-- versionCode 11 / versionName 0.11 — keep in sync with app/build.gradle -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
     <!-- Diagnostic report sending. -->
@@ -97,8 +97,9 @@
              dated intent (VIEW + content host above), so
              both queries cover a chosen app's visibility.
              Lifebear answers neither, hence the explicit
-             package entry: the "auto" choice prefers it
-             when installed. -->
+             package entry: it is listed as a candidate
+             when installed, and the legacy pre-v0.11
+             "auto" value still prefers it. -->
         <package android:name="jp.co.lifebear" />
     </queries>
 

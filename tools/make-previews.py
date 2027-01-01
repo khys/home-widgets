@@ -251,20 +251,19 @@ def preview_calendar_config():
         11 * S, outline=BORDER, width=S)
     y += card_h + 10
 
-    # Day-tap app card: auto / default / candidates,
+    # Day-tap app card: auto / candidates,
     # one with a very long name that must wrap.
     cy = y + 14
     cy += text_block(d, inner_x, cy, "タップで開くアプリ", 17,
                      INK, inner_w, bold=True) + 4
     cy += text_block(
         d, inner_x, cy,
-        "日付をタップしたときに開くアプリです。自動は、"
-        "ライフベアが入っていればライフベア、無ければ"
-        "既定のカレンダーアプリを開きます。",
+        "日付をタップしたときに開くアプリです。"
+        "自動は、既定のカレンダーアプリを開きます。",
         12, MUTED, inner_w)
     choices = [
-        ("自動（ライフベア優先）", True),
-        ("既定のカレンダーアプリ", False),
+        ("自動（既定のカレンダーアプリ）", True),
+        ("Lifebear", False),
         ("とても長い名前のカレンダーアプリ"
          "（スケジュール・予定表・リマインダー）", False),
         ("カレンダー", False),
