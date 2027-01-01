@@ -7,6 +7,8 @@
 
 どちらもダークなカード表示で、置いた大きさに合わせて表示内容が調整されます。設定はウィジェットごとに保存されるので、複数置いて使い分けられます（長押しで設定変更）。設定画面の保存・キャンセルは画面下部に常時表示され、一覧をスクロールしなくても押せます。
 
+トップ画面とウィジェット設定画面の明るさは、トップ画面の「表示テーマ」でシステムに従う／明るい／暗いから選べます。ホーム画面のウィジェット自体の見た目は変わりません。
+
 ## 権限
 
 - カレンダーへのアクセス: カレンダーウィジェットに予定を表示するために使います。予定の内容が端末の外へ送られることはありません。
@@ -26,13 +28,17 @@ tests/check-merged-permissions.py が CI で止めます。
 ## 開発
 
 ネイティブAndroidアプリ（minSdk 26 / targetSdk 36）です。画面（トップ画面と
-ウィジェット設定2画面）は Jetpack Compose（Kotlin、v0.3 で移行。影なしフラットの
-共通部品は FlatTheme.kt、影付き部品の混入は tests/check-flat-buttons.sh が止めます）。
-ロジックは Java のままです。ウィジェット描画は、アプリショートカットが
-Jetpack Glance（v0.4 で本採用）、カレンダーが RemoteViews（Java）です。
+ウィジェット設定2画面）は Jetpack Compose（Kotlin、v0.3 で移行）で、影なし
+フラットの共通部品は共通UIライブラリ ui-kit（`libs/ui-kit` submodule、
+v0.1.6 に固定）を使います。このアプリ固有の部品は AppUi.kt にあり、影付き
+部品の混入は tests/check-flat-buttons.sh が止めます。ロジックは Java の
+ままです。ウィジェット描画は、アプリショートカットが Jetpack Glance
+（v0.4 で本採用）、カレンダーが RemoteViews（Java）です。
 
 ビルド本線は GitHub Actions（push でテスト＋デバッグAPK、workflow_dispatch / v* タグで
-統一鍵署名AAB）と手元のビルド機です。手組みビルドは使いません。
+未署名AAB）と手元のビルド機です。手組みビルドは使いません。このリポジトリは
+public のため署名鍵を Actions Secrets に置かず（署名分離）、未署名AABを
+手元で署名してから配布します。
 
 ```bash
 bash tests/run-tests.sh          # JVMテスト・影チェック・ソースチェック

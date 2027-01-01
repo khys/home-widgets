@@ -27,6 +27,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.khys.uikit.FlatButton
+import io.github.khys.uikit.FlatCard
+import io.github.khys.uikit.FlatThemeMode
+import io.github.khys.uikit.FlatThemeModeSelector
+import io.github.khys.uikit.NoteText
+import io.github.khys.uikit.SectionTitle
+import io.github.khys.uikit.flatPalette
 
 /**
  * トップ画面: ウィジェットの置き方、カレンダー権限の状態、診断カード。
@@ -36,17 +43,31 @@ import androidx.compose.ui.unit.sp
  *
  * カレンダーウィジェットの権限案内タップは
  * requestCalendarPermission 付きでここへ来る。
+ *
+ * v0.12 で共通UIライブラリ ui-kit（v0.1.6）へ移行し、
+ * 表示テーマ（システムに従う／明るい／暗い）をここで
+ * 選べるようにした。アプリ色は紺のまま、固定色は役割色に
+ * 寄せた。ウィジェット本体の見た目（固定ダーク配色）と
+ * ウィジェットごとの設定は変わらない（表示テーマの保存
+ * だけ ThemeStore に追加）。
  */
 class MainActivity : ComponentActivity() {
 
     // 権限状態など、画面外で変わるものを onResume で読み直すための合図
     private var resumeTick by mutableIntStateOf(0)
+    private var themeMode by mutableStateOf(FlatThemeMode.System)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        themeMode = themeModeOf(ThemeStore.themeMode(this))
         setContent {
-            FlatTheme {
-                MainScreen(this, resumeTick)
+            HomeWidgetsTheme(themeMode) {
+                MainScreen(this, resumeTick, themeMode) { mode ->
+                    themeMode = mode
+                    ThemeStore.saveThemeMode(
+                        this, themeModeName(mode)
+                    )
+                }
             }
         }
         handleIntent(intent)
@@ -95,7 +116,12 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun MainScreen(activity: MainActivity, resumeTick: Int) {
+private fun MainScreen(
+    activity: MainActivity,
+    resumeTick: Int,
+    themeMode: FlatThemeMode,
+    onThemeModeChange: (FlatThemeMode) -> Unit,
+) {
     // resumeTick が変わるたびに権限状態と診断ステータスを読み直す
     val permissionGranted = remember(resumeTick) {
         CalendarWidgetSupport.hasPermission(activity)
@@ -137,7 +163,7 @@ private fun MainScreen(activity: MainActivity, resumeTick: Int) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(FlatColors.Background),
+            .background(flatPalette().background),
     ) {
         FlatTitleBar("ホームウィジェット")
 
@@ -150,7 +176,11 @@ private fun MainScreen(activity: MainActivity, resumeTick: Int) {
                 .padding(top = 10.dp, bottom = 24.dp),
         ) {
             // ウィジェットの置き方
-            FlatCard {
+            FlatCard(
+                modifier = Modifier.padding(
+                    horizontal = 14.dp, vertical = 7.dp,
+                ),
+            ) {
                 SectionTitle("ウィジェット")
                 Spacer(Modifier.height(4.dp))
                 NoteText(
@@ -176,7 +206,11 @@ private fun MainScreen(activity: MainActivity, resumeTick: Int) {
             }
 
             // カレンダー権限
-            FlatCard {
+            FlatCard(
+                modifier = Modifier.padding(
+                    horizontal = 14.dp, vertical = 7.dp,
+                ),
+            ) {
                 SectionTitle("カレンダーの権限")
                 Spacer(Modifier.height(4.dp))
                 NoteText(
@@ -199,8 +233,33 @@ private fun MainScreen(activity: MainActivity, resumeTick: Int) {
                 }
             }
 
+            // 表示テーマ（選択の保存は ThemeStore）
+            FlatCard(
+                modifier = Modifier.padding(
+                    horizontal = 14.dp, vertical = 7.dp,
+                ),
+            ) {
+                SectionTitle("表示テーマ")
+                Spacer(Modifier.height(4.dp))
+                NoteText(
+                    "この画面とウィジェット設定画面の" +
+                        "明るさです。ホーム画面の" +
+                        "ウィジェット自体の見た目は" +
+                        "変わりません。"
+                )
+                Spacer(Modifier.height(8.dp))
+                FlatThemeModeSelector(
+                    themeMode,
+                    onModeChange = onThemeModeChange,
+                )
+            }
+
             // 診断
-            FlatCard {
+            FlatCard(
+                modifier = Modifier.padding(
+                    horizontal = 14.dp, vertical = 7.dp,
+                ),
+            ) {
                 SectionTitle("診断")
                 Spacer(Modifier.height(4.dp))
                 NoteText(reportStatus)
@@ -216,7 +275,7 @@ private fun MainScreen(activity: MainActivity, resumeTick: Int) {
             Text(
                 "ホームウィジェット v" + Logic.APP_VERSION,
                 fontSize = 12.sp,
-                color = FlatColors.Grey,
+                color = flatPalette().muted,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
             )

@@ -37,6 +37,9 @@ jobs:
       BUILD_AAB: ${{ (github.event_name == 'workflow_dispatch' && inputs.release_aab) || startsWith(github.ref, 'refs/tags/v') }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          # libs/ui-kit（共通UIライブラリ v0.1.6）の取得に必要
+          submodules: true
 
       - name: Set up JDK 17
         uses: actions/setup-java@v6

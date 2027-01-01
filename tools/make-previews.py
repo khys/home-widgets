@@ -29,11 +29,49 @@ FONT_BOLD = "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc"
 S = 2  # px per dp
 FS = 1.3  # worst-case font scale for app screens
 
+# Screen palette (ui-kit FlatPalettes + navy accent).
+# set_palette() swaps these globals for the dark previews;
+# widget previews keep their fixed dark colours below.
 BG = (247, 248, 250)
 CARD = (255, 255, 255)
 BORDER = (220, 224, 228)
-INK = (35, 47, 62)
+INK = (33, 37, 41)
 MUTED = (117, 117, 117)
+ACCENT = (35, 47, 62)
+ON_ACCENT = (255, 255, 255)
+SELECTED_FILL = (242, 244, 246)
+SECONDARY_FILL = (242, 244, 246)
+SECONDARY_TEXT = (35, 47, 62)
+ERROR = (198, 40, 40)
+
+
+def set_palette(dark):
+    global BG, CARD, BORDER, INK, MUTED, ACCENT, ON_ACCENT
+    global SELECTED_FILL, SECONDARY_FILL, SECONDARY_TEXT, ERROR
+    if dark:
+        BG = (18, 20, 23)
+        CARD = (28, 31, 36)
+        BORDER = (58, 65, 74)
+        INK = (242, 244, 246)
+        MUTED = (173, 181, 189)
+        ACCENT = (159, 180, 200)
+        ON_ACCENT = (18, 20, 23)
+        SELECTED_FILL = (38, 43, 50)
+        SECONDARY_FILL = (38, 43, 50)
+        SECONDARY_TEXT = (220, 227, 234)
+        ERROR = (255, 138, 128)
+    else:
+        BG = (247, 248, 250)
+        CARD = (255, 255, 255)
+        BORDER = (220, 224, 228)
+        INK = (33, 37, 41)
+        MUTED = (117, 117, 117)
+        ACCENT = (35, 47, 62)
+        ON_ACCENT = (255, 255, 255)
+        SELECTED_FILL = (242, 244, 246)
+        SECONDARY_FILL = (242, 244, 246)
+        SECONDARY_TEXT = (35, 47, 62)
+        ERROR = (198, 40, 40)
 DARK = (25, 28, 34)
 TILE_BG = (43, 48, 56)
 TEXT = (248, 250, 252)
@@ -87,15 +125,15 @@ def card(draw, x, y, w, h):
 def button(draw, x, y, w, label, primary=True):
     draw.rounded_rectangle(
         [x * S, y * S, (x + w) * S, (y + 48) * S],
-        9 * S, fill=INK if primary else CARD,
-        outline=INK if primary else BORDER, width=S)
+        9 * S, fill=ACCENT if primary else SECONDARY_FILL,
+        outline=ACCENT if primary else BORDER, width=S)
     fnt = font(15)
     tw = draw.textlength(label, font=fnt) / S
     assert tw <= w - 16, f"button label overflow: {label}"
     draw.text(((x + (w - tw) / 2) * S,
                (y + 24 - 15 * FS / 2) * S),
               label, font=fnt,
-              fill=(255, 255, 255) if primary else INK)
+              fill=ON_ACCENT if primary else SECONDARY_TEXT)
     return 48
 
 
@@ -129,17 +167,18 @@ def screen_canvas(title, body_height_dp):
     bar_y = status
     assert bar_y >= status
     d.rectangle([0, bar_y * S, w * S, (bar_y + 48) * S],
-                fill=INK)
+                fill=ACCENT)
     d.text((16 * S, (bar_y + 24 - 17 * FS / 2) * S),
            title, font=font(17, bold=True),
-           fill=(255, 255, 255))
+           fill=ON_ACCENT)
     d.rectangle([0, (h - nav) * S, w * S, h * S],
-                fill=(255, 255, 255))
+                fill=BG)
     return img, d, bar_y + 48
 
 
-def preview_main():
-    img, d, y = screen_canvas("ホームウィジェット", 880)
+def preview_main(dark=False):
+    set_palette(dark)
+    img, d, y = screen_canvas("ホームウィジェット", 1160)
     x, w = 14, 320 - 28
     y += 6
     # Widgets card
@@ -193,6 +232,42 @@ def preview_main():
         [x * S, y * S, (x + w) * S, (y + card_h) * S],
         11 * S, outline=BORDER, width=S)
     y += card_h + 12
+    # Display theme card (FlatThemeModeSelector: system
+    # full width, light/dark side by side, 48dp rows)
+    cy = y + 14
+    cy += text_block(d, inner_x, cy, "表示テーマ", 17,
+                     INK, inner_w, bold=True) + 4
+    cy += text_block(
+        d, inner_x, cy,
+        "この画面とウィジェット設定画面の明るさです。"
+        "ホーム画面のウィジェット自体の見た目は"
+        "変わりません。",
+        12, MUTED, inner_w) + 8
+    for label, sel, ox, ow in [
+            ("システムに従う", True, inner_x, inner_w),
+            ("明るい", False, inner_x, (inner_w - 6) / 2),
+            ("暗い", False,
+             inner_x + (inner_w - 6) / 2 + 6,
+             (inner_w - 6) / 2)]:
+        if label == "明るい":
+            cy += 6
+        d.rounded_rectangle(
+            [ox * S, cy * S, (ox + ow) * S, (cy + 48) * S],
+            11 * S,
+            fill=SELECTED_FILL if sel else CARD,
+            outline=ACCENT if sel else BORDER, width=S)
+        tw = d.textlength(label, font=font(14, bold=sel)) / S
+        assert tw <= ow - 8, f"theme label overflow: {label}"
+        d.text(((ox + (ow - tw) / 2) * S,
+                (cy + 24 - 14 * FS / 2) * S), label,
+               font=font(14, bold=sel), fill=INK)
+        if label != "明るい":
+            cy += 48
+    card_h = cy - y + 14
+    d.rounded_rectangle(
+        [x * S, y * S, (x + w) * S, (y + card_h) * S],
+        11 * S, outline=BORDER, width=S)
+    y += card_h + 12
     # Diagnostics card
     cy = y + 14
     cy += text_block(d, inner_x, cy, "診断", 17, INK,
@@ -206,15 +281,18 @@ def preview_main():
         [x * S, y * S, (x + w) * S, (y + card_h) * S],
         11 * S, outline=BORDER, width=S)
     y += card_h + 16
-    ver = "ホームウィジェット v0.5"
+    ver = "ホームウィジェット v0.12"
     tw = d.textlength(ver, font=font(12)) / S
     d.text(((320 - tw) / 2 * S, y * S), ver, font=font(12),
            fill=MUTED)
-    img.save(os.path.join(OUT, "main-320-font13.png"))
-    print("main-320-font13.png content ends at", round(y))
+    name = ("main-dark-320-font13.png" if dark
+            else "main-320-font13.png")
+    img.save(os.path.join(OUT, name))
+    print(name, "content ends at", round(y))
 
 
-def preview_calendar_config():
+def preview_calendar_config(dark=False):
+    set_palette(dark)
     # Worst case: 320dp, font 1.3x, weeks card plus the
     # day-tap app card with a long candidate app name.
     img, d, y = screen_canvas("カレンダーウィジェット設定",
@@ -239,8 +317,8 @@ def preview_calendar_config():
             [inner_x * S, cy * S,
              (inner_x + inner_w) * S, (cy + row_h) * S],
             11 * S,
-            fill=(238, 240, 243) if sel else CARD,
-            outline=INK if sel else BORDER, width=S)
+            fill=SELECTED_FILL if sel else CARD,
+            outline=ACCENT if sel else BORDER, width=S)
         d.text(((inner_x + 12) * S, (cy + 12) * S),
                f"{weeks}週分", font=font(15, bold=sel),
                fill=INK)
@@ -277,8 +355,8 @@ def preview_calendar_config():
             [inner_x * S, cy * S,
              (inner_x + inner_w) * S, (cy + row_h) * S],
             11 * S,
-            fill=(238, 240, 243) if sel else CARD,
-            outline=INK if sel else BORDER, width=S)
+            fill=SELECTED_FILL if sel else CARD,
+            outline=ACCENT if sel else BORDER, width=S)
         text_block(d, inner_x + 12, cy + 12, label, 15,
                    INK, inner_w - 24, bold=sel)
         cy += row_h
@@ -289,13 +367,14 @@ def preview_calendar_config():
     y += card_h + 10
     bar_top = bottom_action_bar(d, 24 + 48 + 1180 + 24)
     assert y <= bar_top, "calendar content overlaps bottom bar"
-    img.save(os.path.join(
-        OUT, "calendar-config-320-font13.png"))
-    print("calendar-config-320-font13.png ends", round(y),
-          "bar top", bar_top)
+    name = ("calendar-config-dark-320-font13.png" if dark
+            else "calendar-config-320-font13.png")
+    img.save(os.path.join(OUT, name))
+    print(name, "ends", round(y), "bar top", bar_top)
 
 
-def preview_shortcut_config(loading=False):
+def preview_shortcut_config(loading=False, dark=False):
+    set_palette(dark)
     # Worst case: 320dp, font 1.3x, long selected labels
     # (app + web mixed), long URL in the add form, error
     # line shown. Dimension check, not a render proof.
@@ -342,7 +421,7 @@ def preview_shortcut_config(loading=False):
     sx = inner_x + inner_w - 52
     d.rounded_rectangle(
         [sx * S, cy * S, (sx + 52) * S, (cy + 32) * S],
-        16 * S, fill=INK)
+        16 * S, fill=ACCENT)
     d.ellipse([(sx + 24) * S, (cy + 4) * S,
                (sx + 48) * S, (cy + 28) * S],
               fill=(255, 255, 255))
@@ -422,7 +501,7 @@ def preview_shortcut_config(loading=False):
                font=font(14), fill=INK)
         d.text(((inner_x + inner_w - 40) * S,
                 (cy + 16) * S), "削除",
-               font=font(14), fill=(179, 38, 30))
+               font=font(14), fill=ERROR)
         cy += row_h + 6
     y = card_done(y, cy - 6)
 
@@ -449,7 +528,7 @@ def preview_shortcut_config(loading=False):
         cy += 52 + 12
     cy += text_block(d, inner_x, cy,
                      "httpsのURLだけ登録できます",
-                     13, (179, 38, 30), inner_w) + 4
+                     13, ERROR, inner_w) + 4
     cy += button(d, inner_x, cy, inner_w,
                  "Webサイトを追加", primary=False)
     y = card_done(y, cy)
@@ -494,7 +573,7 @@ def preview_shortcut_config(loading=False):
         row_y = cy + 14
         d.arc([inner_x * S, row_y * S,
                (inner_x + 24) * S, (row_y + 24) * S],
-              start=30, end=320, fill=INK, width=3 * S)
+              start=30, end=320, fill=ACCENT, width=3 * S)
         # Loading label wraps beside the spinner at
         # 320dp / font 1.3x (two lines).
         lines = wrap(d, "アプリ一覧を読み込んでいます…",
@@ -521,7 +600,7 @@ def preview_shortcut_config(loading=False):
         d.rounded_rectangle(
             [box_x * S, (row_y + 6) * S,
              (box_x + 24) * S, (row_y + 30) * S],
-            4 * S, fill=INK if checked else CARD,
+            4 * S, fill=ACCENT if checked else CARD,
             outline=BORDER, width=S)
         if checked:
             d.text(((box_x + 5) * S, (row_y + 7) * S), "✓",
@@ -533,12 +612,15 @@ def preview_shortcut_config(loading=False):
     bar_top = bottom_action_bar(d, 24 + 48 + 1500 + 24)
     assert y <= bar_top, "shortcut content overlaps bottom bar"
     name = ("shortcut-config-loading-320-font13.png"
-            if loading else "shortcut-config-320-font13.png")
+            if loading else
+            "shortcut-config-dark-320-font13.png" if dark
+            else "shortcut-config-320-font13.png")
     img.save(os.path.join(OUT, name))
     print(name, "ends", round(y), "bar top", bar_top)
 
 
 def preview_shortcut_config_keyboard():
+    set_palette(False)
     # 320dp x 640dp viewport, font 1.3x, keyboard 260dp.
     # The whole card cannot fit above the keyboard; the
     # scroll area shrinks and the focused field is brought
@@ -571,7 +653,7 @@ def preview_shortcut_config_keyboard():
         d.rounded_rectangle(
             [inner_x * S, fy * S,
              (inner_x + inner_w) * S, (fy + 52) * S],
-            9 * S, outline=INK if focused else BORDER,
+            9 * S, outline=ACCENT if focused else BORDER,
             width=S)
         d.text(((inner_x + 12) * S, (fy + 14) * S), value,
                font=font(15), fill=INK)
@@ -582,7 +664,7 @@ def preview_shortcut_config_keyboard():
     # Title bar over the scroll clip edge.
     d.rectangle([0, 0, w * S, status * S], fill=BG)
     d.rectangle([0, status * S, w * S, (status + 48) * S],
-                fill=INK)
+                fill=ACCENT)
     d.text((16 * S, (status + 24 - 17 * FS / 2) * S),
            "アプリショートカット設定",
            font=font(17, bold=True), fill=(255, 255, 255))
@@ -850,6 +932,7 @@ def preview_shortcut_widget():
 
 
 def preview_shortcut_config_search_keyboard():
+    set_palette(False)
     # 320dp x 640dp, font 1.3x, keyboard 260dp, search
     # field focused with a query: the field, the match
     # count and the filtered rows (or the no-match line)
@@ -889,7 +972,7 @@ def preview_shortcut_config_search_keyboard():
         d.rounded_rectangle(
             [inner_x * S, cy * S,
              (inner_x + inner_w) * S, (cy + 52) * S],
-            9 * S, outline=INK, width=S)
+            9 * S, outline=ACCENT, width=S)
         query = "かれんだー" if rows else "そんざいしない"
         d.text(((inner_x + 12) * S, (cy + 14) * S), query,
                font=font(15), fill=INK)
@@ -913,7 +996,7 @@ def preview_shortcut_config_search_keyboard():
                 d.rounded_rectangle(
                     [box_x * S, (cy + 12) * S,
                      (box_x + 24) * S, (cy + 36) * S],
-                    4 * S, fill=INK if checked else CARD,
+                    4 * S, fill=ACCENT if checked else CARD,
                     outline=BORDER, width=S)
                 if checked:
                     d.text(((box_x + 5) * S, (cy + 13) * S),
@@ -932,7 +1015,7 @@ def preview_shortcut_config_search_keyboard():
             "filtered list overlaps bottom bar"
         d.rectangle([0, 0, w * S, status * S], fill=BG)
         d.rectangle([0, status * S, w * S,
-                     (status + 48) * S], fill=INK)
+                     (status + 48) * S], fill=ACCENT)
         d.text((16 * S, (status + 24 - 17 * FS / 2) * S),
                "アプリショートカット設定",
                font=font(17, bold=True),
@@ -953,8 +1036,11 @@ def preview_shortcut_config_search_keyboard():
 def main():
     os.makedirs(OUT, exist_ok=True)
     preview_main()
+    preview_main(dark=True)
     preview_calendar_config()
+    preview_calendar_config(dark=True)
     preview_shortcut_config()
+    preview_shortcut_config(dark=True)
     preview_shortcut_config(loading=True)
     preview_shortcut_config_keyboard()
     preview_shortcut_config_search_keyboard()

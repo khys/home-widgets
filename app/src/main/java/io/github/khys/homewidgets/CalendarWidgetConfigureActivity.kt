@@ -30,6 +30,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.khys.uikit.FlatCard
+import io.github.khys.uikit.NoteText
+import io.github.khys.uikit.SectionTitle
+import io.github.khys.uikit.flatAccent
+import io.github.khys.uikit.flatPalette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -54,6 +59,8 @@ import kotlinx.coroutines.withContext
  * ログ・診断レポートに含めない（選択種別だけ記録する）。
  *
  * 画面だけ Jetpack Compose 化（v0.3）。保存・再描画は既存 Java のまま。
+ * v0.12 で ui-kit（v0.1.6）へ移行。表示テーマはトップ画面で
+ * 選んだ保存値を読むだけ（ここでは変えない）。
  */
 class CalendarWidgetConfigureActivity : ComponentActivity() {
 
@@ -88,7 +95,9 @@ class CalendarWidgetConfigureActivity : ComponentActivity() {
             }
 
         setContent {
-            FlatTheme {
+            HomeWidgetsTheme(
+                themeModeOf(ThemeStore.themeMode(this))
+            ) {
                 var selectedWeeks by rememberSaveable {
                     mutableIntStateOf(initialWeeks)
                 }
@@ -113,7 +122,7 @@ class CalendarWidgetConfigureActivity : ComponentActivity() {
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(FlatColors.Background),
+                        .background(flatPalette().background),
                 ) {
                     FlatTitleBar("カレンダーウィジェット設定")
 
@@ -128,7 +137,12 @@ class CalendarWidgetConfigureActivity : ComponentActivity() {
                             )
                             .padding(bottom = 14.dp),
                     ) {
-                        FlatCard {
+                        FlatCard(
+                            modifier = Modifier.padding(
+                                horizontal = 14.dp,
+                                vertical = 7.dp,
+                            ),
+                        ) {
                             SectionTitle("表示する週数")
                             Spacer(Modifier.height(4.dp))
                             NoteText(
@@ -149,7 +163,12 @@ class CalendarWidgetConfigureActivity : ComponentActivity() {
                             }
                         }
 
-                        FlatCard {
+                        FlatCard(
+                            modifier = Modifier.padding(
+                                horizontal = 14.dp,
+                                vertical = 7.dp,
+                            ),
+                        ) {
                             SectionTitle("タップで開くアプリ")
                             Spacer(Modifier.height(4.dp))
                             NoteText(
@@ -198,7 +217,7 @@ class CalendarWidgetConfigureActivity : ComponentActivity() {
                                         Alignment.CenterVertically,
                                 ) {
                                     CircularProgressIndicator(
-                                        color = FlatColors.Navy,
+                                        color = flatAccent(),
                                         strokeWidth = 3.dp,
                                         modifier =
                                             Modifier.size(24.dp),
@@ -207,7 +226,7 @@ class CalendarWidgetConfigureActivity : ComponentActivity() {
                                     Text(
                                         "アプリ一覧を読み込んでいます…",
                                         fontSize = 15.sp,
-                                        color = FlatColors.Grey,
+                                        color = flatPalette().muted,
                                         modifier =
                                             Modifier.weight(1f),
                                     )

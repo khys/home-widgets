@@ -50,7 +50,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.lifecycle.lifecycleScope
+import io.github.khys.uikit.FlatCard
+import io.github.khys.uikit.FlatCheckbox
+import io.github.khys.uikit.FlatOutlinedButton
+import io.github.khys.uikit.FlatSwitchRow
+import io.github.khys.uikit.FlatTextField
+import io.github.khys.uikit.NoteText
+import io.github.khys.uikit.SectionTitle
+import io.github.khys.uikit.flatAccent
+import io.github.khys.uikit.flatPalette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -80,6 +91,9 @@ import kotlin.math.roundToInt
  * Webサイトの追加は手入力だけ（候補と混ぜない）。https のURLだけ
  * 受け付け、不正な入力は理由を表示して追加させない。表示名とURLは
  * ログ・診断レポートに含めない（個数だけ記録する）。
+ *
+ * v0.12 で ui-kit（v0.1.6）へ移行。表示テーマはトップ画面で
+ * 選んだ保存値を読むだけ（ここでは変えない）。
  */
 class ShortcutWidgetConfigureActivity : ComponentActivity() {
 
@@ -111,7 +125,9 @@ class ShortcutWidgetConfigureActivity : ComponentActivity() {
             }
 
         setContent {
-            FlatTheme {
+            HomeWidgetsTheme(
+                themeModeOf(ThemeStore.themeMode(this))
+            ) {
                 // 選択中のタイル（アプリ＋Web混在）。
                 // 順序がそのまま表示順になる。
                 var entries by remember {
@@ -199,7 +215,7 @@ class ShortcutWidgetConfigureActivity : ComponentActivity() {
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(FlatColors.Background),
+                        .background(flatPalette().background),
                 ) {
                     FlatTitleBar("アプリショートカット設定")
 
@@ -215,7 +231,12 @@ class ShortcutWidgetConfigureActivity : ComponentActivity() {
                             .padding(bottom = 14.dp),
                     ) {
                         // 表示する個数
-                        FlatCard {
+                        FlatCard(
+                            modifier = Modifier.padding(
+                                horizontal = 14.dp,
+                                vertical = 7.dp,
+                            ),
+                        ) {
                             SectionTitle("表示する個数")
                             Spacer(Modifier.height(4.dp))
                             NoteText(
@@ -244,7 +265,7 @@ class ShortcutWidgetConfigureActivity : ComponentActivity() {
                                     tileCount.toString() + "個",
                                     fontSize = 17.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = FlatColors.Navy,
+                                    color = flatPalette().text,
                                     textAlign = TextAlign.Center,
                                     modifier = Modifier.weight(1f),
                                 )
@@ -260,21 +281,26 @@ class ShortcutWidgetConfigureActivity : ComponentActivity() {
                                     fillWidth = false,
                                 )
                             }
-                            SwitchRow(
+                            FlatSwitchRow(
                                 label = "タイルの名前を表示",
-                                note = "オフにするとアイコンだけ" +
-                                    "表示され、詰めて並ぶので" +
-                                    "小さい配置でも多く表示" +
-                                    "できます",
                                 checked = showNames,
                                 onCheckedChange = {
                                     showNames = it
                                 },
+                                note = "オフにするとアイコンだけ" +
+                                    "表示され、詰めて並ぶので" +
+                                    "小さい配置でも多く表示" +
+                                    "できます",
                             )
                         }
 
                         // 選択中のタイル（表示順）
-                        FlatCard {
+                        FlatCard(
+                            modifier = Modifier.padding(
+                                horizontal = 14.dp,
+                                vertical = 7.dp,
+                            ),
+                        ) {
                             SectionTitle("選択中のタイル")
                             Spacer(Modifier.height(4.dp))
                             NoteText(
@@ -322,7 +348,12 @@ class ShortcutWidgetConfigureActivity : ComponentActivity() {
                         }
 
                         // Webサイトを追加
-                        FlatCard {
+                        FlatCard(
+                            modifier = Modifier.padding(
+                                horizontal = 14.dp,
+                                vertical = 7.dp,
+                            ),
+                        ) {
                             SectionTitle("Webサイトを追加")
                             Spacer(Modifier.height(4.dp))
                             NoteText(
@@ -336,6 +367,9 @@ class ShortcutWidgetConfigureActivity : ComponentActivity() {
                                     webError = null
                                 },
                                 hint = "表示名（例: ニュース）",
+                                modifier = Modifier.padding(
+                                    vertical = 6.dp,
+                                ),
                             )
                             FlatTextField(
                                 value = webUrl,
@@ -344,13 +378,20 @@ class ShortcutWidgetConfigureActivity : ComponentActivity() {
                                     webError = null
                                 },
                                 hint = "URL（例: https://example.com）",
-                                uri = true,
+                                modifier = Modifier.padding(
+                                    vertical = 6.dp,
+                                ),
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType =
+                                        KeyboardType.Uri,
+                                    autoCorrectEnabled = false,
+                                ),
                             )
                             if (webError != null) {
                                 Text(
                                     webError!!,
                                     fontSize = 13.sp,
-                                    color = FlatColors.ErrorRed,
+                                    color = flatPalette().error,
                                     modifier = Modifier.padding(
                                         vertical = 2.dp,
                                     ),
@@ -363,7 +404,12 @@ class ShortcutWidgetConfigureActivity : ComponentActivity() {
                         }
 
                         // 表示するアプリ
-                        FlatCard {
+                        FlatCard(
+                            modifier = Modifier.padding(
+                                horizontal = 14.dp,
+                                vertical = 7.dp,
+                            ),
+                        ) {
                             SectionTitle("表示するアプリ")
                             Spacer(Modifier.height(4.dp))
                             NoteText(
@@ -391,7 +437,7 @@ class ShortcutWidgetConfigureActivity : ComponentActivity() {
                                         Alignment.CenterVertically,
                                 ) {
                                     CircularProgressIndicator(
-                                        color = FlatColors.Navy,
+                                        color = flatAccent(),
                                         strokeWidth = 3.dp,
                                         modifier =
                                             Modifier.size(24.dp),
@@ -400,7 +446,7 @@ class ShortcutWidgetConfigureActivity : ComponentActivity() {
                                     Text(
                                         "アプリ一覧を読み込んでいます…",
                                         fontSize = 15.sp,
-                                        color = FlatColors.Grey,
+                                        color = flatPalette().muted,
                                         modifier = Modifier.weight(1f),
                                     )
                                 }
@@ -430,7 +476,7 @@ class ShortcutWidgetConfigureActivity : ComponentActivity() {
                                     Text(
                                         "該当するアプリがありません",
                                         fontSize = 15.sp,
-                                        color = FlatColors.Grey,
+                                        color = flatPalette().muted,
                                         modifier = Modifier.padding(
                                             vertical = 14.dp,
                                         ),
@@ -624,14 +670,14 @@ private fun SelectedRow(
                 )
             }
             .background(
-                if (dragging) FlatColors.SecondaryFill
-                else FlatColors.Surface,
+                if (dragging) flatPalette().secondaryFill
+                else flatPalette().surface,
                 RoundedCornerShape(9.dp),
             )
             .border(
                 1.dp,
-                if (dragging) FlatColors.Navy
-                else FlatColors.Border,
+                if (dragging) flatAccent()
+                else flatPalette().border,
                 RoundedCornerShape(9.dp),
             )
             .onSizeChanged { rowHeightPx = it.height }
@@ -680,7 +726,7 @@ private fun SelectedRow(
         Text(
             "≡",
             fontSize = 18.sp,
-            color = FlatColors.Grey,
+            color = flatPalette().muted,
             modifier = Modifier.padding(end = 4.dp),
         )
         val loadedIcon = iconBitmap
@@ -695,7 +741,7 @@ private fun SelectedRow(
                 modifier = Modifier
                     .size(32.dp)
                     .background(
-                        FlatColors.SecondaryFill,
+                        flatPalette().secondaryFill,
                         RoundedCornerShape(8.dp),
                     )
             )
@@ -705,7 +751,7 @@ private fun SelectedRow(
             Text(
                 entry.displayLabel(label),
                 fontSize = 15.sp,
-                color = FlatColors.Navy,
+                color = flatPalette().text,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -718,7 +764,7 @@ private fun SelectedRow(
                     "元の名前: " + label
                 },
                 fontSize = 12.sp,
-                color = FlatColors.Grey,
+                color = flatPalette().muted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -731,7 +777,7 @@ private fun SelectedRow(
             Text(
                 "名前",
                 fontSize = 14.sp,
-                color = FlatColors.Navy,
+                color = flatPalette().text,
             )
         }
         Box(
@@ -742,7 +788,7 @@ private fun SelectedRow(
             Text(
                 "削除",
                 fontSize = 14.sp,
-                color = FlatColors.ErrorRed,
+                color = flatPalette().error,
             )
         }
     }
@@ -789,7 +835,7 @@ private fun AppRow(
                 modifier = Modifier
                     .size(36.dp)
                     .background(
-                        FlatColors.SecondaryFill,
+                        flatPalette().secondaryFill,
                         RoundedCornerShape(8.dp),
                     )
             )
@@ -798,7 +844,7 @@ private fun AppRow(
         Text(
             label,
             fontSize = 15.sp,
-            color = FlatColors.Navy,
+            color = flatPalette().text,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),

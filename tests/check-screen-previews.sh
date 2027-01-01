@@ -2,15 +2,16 @@
 # Worst-case preview gate: Compose 画面 (setContent を持つ
 # *Activity.kt) ごとに、最悪ケース (320dp・フォント1.3倍・
 # ステータスバー込み) のプレビュー画像が preview/ にあることを
-# 必須にする。ヘルスケア記録 v0.29 でタイトルのステータスバー
-# 重なりが実機スクショで発覚した反省から横展開 (2026-12-31)。
+# 必須にする。v0.12 で表示テーマ切り替えを追加したため、
+# 明暗両方を必須にする。
 #
 # 命名は tools/make-previews.py の出力に合わせる:
-#   MainActivity -> preview/main-320-font13*.png
+#   MainActivity -> preview/main-320-font13.png
+#                   preview/main-dark-320-font13.png
 #   CalendarWidgetConfigureActivity
-#     -> preview/calendar-config-320-font13*.png
+#     -> preview/calendar-config-320-font13.png (+dark)
 #   ShortcutWidgetConfigureActivity
-#     -> preview/shortcut-config-320-font13*.png
+#     -> preview/shortcut-config-320-font13.png (+dark)
 # 新しい画面を足したら、プレビューを生成して目視確認し、
 # ここへ対応を足すまで CI が通らない。
 # プレビューは寸法確認であり描画証明ではない。生成したら
@@ -31,10 +32,12 @@ for f in $(grep -rl 'setContent' "$SRC" --include='*Activity.kt'); do
       continue
       ;;
   esac
-  if ! ls preview/"$stem"-320-font13*.png >/dev/null 2>&1; then
-    echo "FAIL: no worst-case preview for $base (expected preview/$stem-320-font13*.png)"
-    fail=1
-  fi
+  for suffix in 320-font13 dark-320-font13; do
+    if ! ls preview/"$stem"-$suffix.png >/dev/null 2>&1; then
+      echo "FAIL: no worst-case preview for $base (expected preview/$stem-$suffix.png)"
+      fail=1
+    fi
+  done
 done
 if [ "$fail" -eq 0 ]; then
   echo "screen-preview check: OK"

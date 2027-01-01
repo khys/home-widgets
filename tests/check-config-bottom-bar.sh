@@ -22,9 +22,9 @@ for f in ShortcutWidgetConfigureActivity.kt \
   fi
 done
 
-THEME="$SRC/FlatTheme.kt"
+THEME="$SRC/AppUi.kt"
 grep -q 'fun FlatBottomActionBar' "$THEME" || {
-  echo "FAIL: FlatBottomActionBar missing in FlatTheme.kt"
+  echo "FAIL: FlatBottomActionBar missing in AppUi.kt"
   fail=1; }
 grep -q 'WindowInsets.navigationBars' "$THEME" || {
   echo "FAIL: bottom bar lost navigationBars inset"
