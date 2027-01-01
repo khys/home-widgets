@@ -479,6 +479,82 @@ public final class LogicTest {
         check("day tap without Lifebear is generic",
                 Logic.calendarOpenTarget(false),
                 Logic.CALENDAR_OPEN_GENERIC);
+        // Stored choice: missing/corrupt values (settings
+        // written before the choice existed) mean auto.
+        check("open choice missing is auto",
+                Logic.normalizeCalendarOpenChoice(null),
+                Logic.CALENDAR_OPEN_AUTO);
+        check("open choice empty is auto",
+                Logic.normalizeCalendarOpenChoice(""),
+                Logic.CALENDAR_OPEN_AUTO);
+        check("open choice corrupt is auto",
+                Logic.normalizeCalendarOpenChoice("not a pkg!"),
+                Logic.CALENDAR_OPEN_AUTO);
+        check("open choice auto kept",
+                Logic.normalizeCalendarOpenChoice("auto"),
+                Logic.CALENDAR_OPEN_AUTO);
+        check("open choice default kept",
+                Logic.normalizeCalendarOpenChoice("default"),
+                Logic.CALENDAR_OPEN_DEFAULT);
+        check("open choice package kept",
+                Logic.normalizeCalendarOpenChoice(
+                        "com.example.calendar"),
+                "com.example.calendar");
+        // Save/read round trip through the normalizer, as
+        // the prefs storage does.
+        check("open choice round trip app",
+                Logic.normalizeCalendarOpenChoice(
+                        Logic.normalizeCalendarOpenChoice(
+                                "jp.co.lifebear")),
+                "jp.co.lifebear");
+        check("open kind auto",
+                Logic.calendarOpenKind("auto"), "auto");
+        check("open kind default",
+                Logic.calendarOpenKind("default"), "default");
+        check("open kind app hides package",
+                Logic.calendarOpenKind("com.example.calendar"),
+                Logic.CALENDAR_OPEN_APP);
+        check("open kind corrupt is auto",
+                Logic.calendarOpenKind(null), "auto");
+        checkTrue("open package null for auto",
+                Logic.calendarOpenPackage("auto") == null);
+        checkTrue("open package null for default",
+                Logic.calendarOpenPackage("default") == null);
+        check("open package for app",
+                Logic.calendarOpenPackage(
+                        "com.example.calendar"),
+                "com.example.calendar");
+        // Target branches: auto x Lifebear, default,
+        // chosen present/absent.
+        check("auto with Lifebear opens Lifebear",
+                Logic.calendarOpenTarget("auto", true, false),
+                Logic.CALENDAR_OPEN_LIFEBEAR);
+        check("auto without Lifebear is generic",
+                Logic.calendarOpenTarget("auto", false, false),
+                Logic.CALENDAR_OPEN_GENERIC);
+        check("default ignores Lifebear",
+                Logic.calendarOpenTarget(
+                        "default", true, false),
+                Logic.CALENDAR_OPEN_GENERIC);
+        check("default without Lifebear is generic",
+                Logic.calendarOpenTarget(
+                        "default", false, false),
+                Logic.CALENDAR_OPEN_GENERIC);
+        check("chosen app present opens chosen",
+                Logic.calendarOpenTarget(
+                        "com.example.calendar", true, true),
+                Logic.CALENDAR_OPEN_CHOSEN);
+        check("chosen app absent falls back generic",
+                Logic.calendarOpenTarget(
+                        "com.example.calendar", true, false),
+                Logic.CALENDAR_OPEN_GENERIC);
+        check("chosen Lifebear absent falls back generic",
+                Logic.calendarOpenTarget(
+                        "jp.co.lifebear", false, false),
+                Logic.CALENDAR_OPEN_GENERIC);
+        check("corrupt choice behaves as auto",
+                Logic.calendarOpenTarget(null, true, false),
+                Logic.CALENDAR_OPEN_LIFEBEAR);
 
         // ---- calendar maths: 2026-12-28 is a Monday ----
         long day = Logic.calendarEpochDay(2026, 12, 28);

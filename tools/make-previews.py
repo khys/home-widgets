@@ -215,8 +215,10 @@ def preview_main():
 
 
 def preview_calendar_config():
+    # Worst case: 320dp, font 1.3x, weeks card plus the
+    # day-tap app card with a long candidate app name.
     img, d, y = screen_canvas("カレンダーウィジェット設定",
-                              560)
+                              1180)
     x, w = 14, 320 - 28
     inner_x, inner_w = x + 16, w - 32
     y += 6 + 10
@@ -248,7 +250,45 @@ def preview_calendar_config():
         [x * S, y * S, (x + w) * S, (y + card_h) * S],
         11 * S, outline=BORDER, width=S)
     y += card_h + 10
-    bar_top = bottom_action_bar(d, 24 + 48 + 560 + 24)
+
+    # Day-tap app card: auto / default / candidates,
+    # one with a very long name that must wrap.
+    cy = y + 14
+    cy += text_block(d, inner_x, cy, "タップで開くアプリ", 17,
+                     INK, inner_w, bold=True) + 4
+    cy += text_block(
+        d, inner_x, cy,
+        "日付をタップしたときに開くアプリです。自動は、"
+        "ライフベアが入っていればライフベア、無ければ"
+        "既定のカレンダーアプリを開きます。",
+        12, MUTED, inner_w)
+    choices = [
+        ("自動（ライフベア優先）", True),
+        ("既定のカレンダーアプリ", False),
+        ("とても長い名前のカレンダーアプリ"
+         "（スケジュール・予定表・リマインダー）", False),
+        ("カレンダー", False),
+    ]
+    for label, sel in choices:
+        cy += 8
+        lines = wrap(d, label, font(15, bold=sel),
+                     (inner_w - 24) * S)
+        row_h = 12 + len(lines) * 15 * FS * 1.25 + 12
+        d.rounded_rectangle(
+            [inner_x * S, cy * S,
+             (inner_x + inner_w) * S, (cy + row_h) * S],
+            11 * S,
+            fill=(238, 240, 243) if sel else CARD,
+            outline=INK if sel else BORDER, width=S)
+        text_block(d, inner_x + 12, cy + 12, label, 15,
+                   INK, inner_w - 24, bold=sel)
+        cy += row_h
+    card_h = cy - y + 14
+    d.rounded_rectangle(
+        [x * S, y * S, (x + w) * S, (y + card_h) * S],
+        11 * S, outline=BORDER, width=S)
+    y += card_h + 10
+    bar_top = bottom_action_bar(d, 24 + 48 + 1180 + 24)
     assert y <= bar_top, "calendar content overlaps bottom bar"
     img.save(os.path.join(
         OUT, "calendar-config-320-font13.png"))

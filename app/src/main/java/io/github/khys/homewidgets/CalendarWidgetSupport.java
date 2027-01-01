@@ -8,6 +8,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -33,10 +34,12 @@ import java.util.List;
  * the left end of the weekday bar returns to the current
  * week when tapped, the arrows at its right end page by
  * one week (never before the current week), and a day
- * tap opens that day in Lifebear when it is installed
- * (dated intent addressed to it, plain launch as
- * fallback), otherwise in the device's default calendar
- * app via the generic dated intent.
+ * tap opens that day in the app chosen per instance in
+ * the configure screen: automatically (Lifebear when
+ * installed, dated intent addressed to it, plain launch
+ * as fallback; otherwise the generic dated intent), the
+ * device's default calendar app, or one chosen calendar
+ * app.
  *
  * Events come from CalendarContract.Instances over the
  * visible range (recurrences expanded by the provider),
@@ -77,10 +80,12 @@ final class CalendarWidgetSupport {
     static final String KIND_DAY = "day";
     static final String KIND_PERMISSION = "permission";
 
-    /** Lifebear: when installed, day taps open it (it does
-     *  not handle the generic dated intent, so it never
-     *  shows in the app chooser). Declared in the
-     *  manifest's <queries> for package visibility. */
+    /** Lifebear: the "auto" day-tap choice prefers it
+     *  when installed (it does not handle the generic
+     *  dated intent, so it never shows in the app
+     *  chooser, and the configure screen lists it
+     *  explicitly). Declared in the manifest's <queries>
+     *  for package visibility. */
     private static final String LIFEBEAR_PACKAGE =
             "jp.co.lifebear";
 
@@ -129,7 +134,76 @@ final class CalendarWidgetSupport {
     }
 
     static void deleteState(Context ctx, int appWidgetId) {
-        prefs(ctx).edit().remove(prefKey(appWidgetId)).apply();
+        prefs(ctx).edit().remove(prefKey(appWidgetId))
+                .remove(openPrefKey(appWidgetId)).apply();
+    }
+
+    // ---- day-tap app choice (per instance) ----
+    // Stored beside the weeks/start state, under its own
+    // key, so settings written before the choice existed
+    // simply have no value and resolve to "auto" (the
+    // previous behaviour), and an older version reading
+    // the state ignores the extra key. The value is
+    // "auto", "default", or a package name; the package
+    // name never enters logs or diagnostic reports.
+
+    private static String openPrefKey(int appWidgetId) {
+        return prefKey(appWidgetId) + "-open";
+    }
+
+    static String loadOpenChoice(Context ctx,
+            int appWidgetId) {
+        return Logic.normalizeCalendarOpenChoice(
+                prefs(ctx).getString(
+                        openPrefKey(appWidgetId), null));
+    }
+
+    static void saveOpenChoice(Context ctx, int appWidgetId,
+            String choice) {
+        prefs(ctx).edit().putString(openPrefKey(appWidgetId),
+                Logic.normalizeCalendarOpenChoice(choice))
+                .apply();
+    }
+
+    /** Calendar apps the day tap can be pointed at, as
+     *  {package, label} rows sorted by label: everything
+     *  answering MAIN + CATEGORY_APP_CALENDAR, plus
+     *  Lifebear explicitly when installed (it does not
+     *  answer that category, so the query alone would
+     *  miss the very app "auto" prefers). This app itself
+     *  is excluded. Package visibility comes from the
+     *  manifest <queries> entries; no broad package
+     *  permission is used. */
+    static List<String[]> calendarApps(Context ctx) {
+        List<String[]> out = new ArrayList<>();
+        PackageManager pm = ctx.getPackageManager();
+        Intent intent = new Intent(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_APP_CALENDAR);
+        List<ResolveInfo> infos =
+                pm.queryIntentActivities(intent, 0);
+        List<String> seen = new ArrayList<>();
+        for (ResolveInfo info : infos) {
+            if (info.activityInfo == null) continue;
+            String pkg = info.activityInfo.packageName;
+            if (pkg == null || seen.contains(pkg)
+                    || ctx.getPackageName().equals(pkg)
+                    || !Logic.isValidPackageName(pkg)) {
+                continue;
+            }
+            seen.add(pkg);
+            CharSequence label = info.loadLabel(pm);
+            out.add(new String[] {pkg,
+                    label == null ? pkg : label.toString()});
+        }
+        if (!seen.contains(LIFEBEAR_PACKAGE)
+                && pm.getLaunchIntentForPackage(
+                        LIFEBEAR_PACKAGE) != null) {
+            out.add(new String[] {LIFEBEAR_PACKAGE,
+                    ShortcutWidgetSupport.appLabel(
+                            ctx, LIFEBEAR_PACKAGE)});
+        }
+        out.sort((a, b) -> a[1].compareToIgnoreCase(b[1]));
+        return out;
     }
 
     static boolean hasPermission(Context ctx) {
@@ -554,7 +628,7 @@ final class CalendarWidgetSupport {
                     AppWidgetManager.getInstance(ctx),
                     appWidgetId);
         } else if (KIND_DAY.equals(kind)) {
-            openDay(ctx, day);
+            openDay(ctx, appWidgetId, day);
         } else if (KIND_PERMISSION.equals(kind)) {
             Intent intent = new Intent(ctx, MainActivity.class)
                     .setAction(Intent.ACTION_VIEW)
@@ -565,45 +639,70 @@ final class CalendarWidgetSupport {
         }
     }
 
-    /** Open the tapped day. Lifebear installed: dated
-     *  intent addressed to it, then its plain launch.
-     *  Otherwise (or if both fail): generic dated intent,
-     *  plain calendar-category launch, toast when no
-     *  calendar app exists. */
-    private static void openDay(Context ctx, long epochDay) {
+    /** Open the tapped day in the app this instance is
+     *  configured for (Logic.calendarOpenTarget decides):
+     *  auto prefers Lifebear, default is the generic
+     *  dated intent, a chosen app gets the dated intent
+     *  addressed to it. Addressed attempts fall back to
+     *  that app's plain launch, then to the generic
+     *  dated intent and a plain calendar-category launch,
+     *  with a toast when no calendar app exists. Only
+     *  the choice kind is logged, never the package. */
+    private static void openDay(Context ctx, int appWidgetId,
+            long epochDay) {
         long millis = localMidnightMillis(epochDay)
                 + 12L * 3600000L;
-        Intent lifebearLaunch = ctx.getPackageManager()
-                .getLaunchIntentForPackage(LIFEBEAR_PACKAGE);
-        String target = Logic.calendarOpenTarget(
-                lifebearLaunch != null);
+        String choice = loadOpenChoice(ctx, appWidgetId);
+        String kind = Logic.calendarOpenKind(choice);
+        String chosenPkg = Logic.calendarOpenPackage(choice);
+        PackageManager pm = ctx.getPackageManager();
+        Intent lifebearLaunch =
+                pm.getLaunchIntentForPackage(LIFEBEAR_PACKAGE);
+        Intent chosenLaunch = chosenPkg == null ? null
+                : pm.getLaunchIntentForPackage(chosenPkg);
+        // A chosen app counts as present when it can be
+        // launched plainly or answers the dated intent,
+        // even if it has no launcher entry.
+        boolean chosenPresent = chosenLaunch != null
+                || (chosenPkg != null
+                        && datedIntent(millis, chosenPkg)
+                                .resolveActivity(pm) != null);
+        String target = Logic.calendarOpenTarget(choice,
+                lifebearLaunch != null, chosenPresent);
+        String addressedPkg = null;
+        Intent addressedLaunch = null;
         if (Logic.CALENDAR_OPEN_LIFEBEAR.equals(target)) {
-            Intent dated = new Intent(Intent.ACTION_VIEW,
-                    Uri.parse("content://com.android.calendar"
-                            + "/time/" + millis));
-            dated.setPackage(LIFEBEAR_PACKAGE);
-            dated.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            if (launchQuiet(ctx, dated)) {
+            addressedPkg = LIFEBEAR_PACKAGE;
+            addressedLaunch = lifebearLaunch;
+        } else if (Logic.CALENDAR_OPEN_CHOSEN.equals(
+                target)) {
+            addressedPkg = chosenPkg;
+            addressedLaunch = chosenLaunch;
+        }
+        if (addressedPkg != null) {
+            if (launchQuiet(ctx,
+                    datedIntent(millis, addressedPkg))) {
                 WidgetLog.log(ctx, "widget",
-                        "calendar open day ok via=widget");
+                        "calendar open day ok via=widget"
+                                + " open=" + kind);
                 return;
             }
-            lifebearLaunch.addFlags(
-                    Intent.FLAG_ACTIVITY_NEW_TASK);
-            if (launchQuiet(ctx, lifebearLaunch)) {
-                WidgetLog.log(ctx, "widget",
-                        "calendar open day fallback"
-                                + " via=widget");
-                return;
+            if (addressedLaunch != null) {
+                addressedLaunch.addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK);
+                if (launchQuiet(ctx, addressedLaunch)) {
+                    WidgetLog.log(ctx, "widget",
+                            "calendar open day fallback"
+                                    + " via=widget open="
+                                    + kind);
+                    return;
+                }
             }
         }
-        Intent dated = new Intent(Intent.ACTION_VIEW,
-                Uri.parse("content://com.android.calendar"
-                        + "/time/" + millis));
-        dated.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        if (launchQuiet(ctx, dated)) {
+        if (launchQuiet(ctx, datedIntent(millis, null))) {
             WidgetLog.log(ctx, "widget",
-                    "calendar open day ok via=widget");
+                    "calendar open day ok via=widget"
+                            + " open=" + kind);
             return;
         }
         Intent launch = new Intent(Intent.ACTION_MAIN)
@@ -611,14 +710,28 @@ final class CalendarWidgetSupport {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         if (launchQuiet(ctx, launch)) {
             WidgetLog.log(ctx, "widget",
-                    "calendar open day fallback via=widget");
+                    "calendar open day fallback via=widget"
+                            + " open=" + kind);
             return;
         }
         Toast.makeText(ctx,
                 "カレンダーアプリが見つかりませんでした",
                 Toast.LENGTH_LONG).show();
         WidgetLog.log(ctx, "widget",
-                "calendar app missing via=widget");
+                "calendar app missing via=widget"
+                        + " open=" + kind);
+    }
+
+    /** Dated calendar intent for one day; addressed to
+     *  one package when pkg is non-null. */
+    private static Intent datedIntent(long millis,
+            String pkg) {
+        Intent dated = new Intent(Intent.ACTION_VIEW,
+                Uri.parse("content://com.android.calendar"
+                        + "/time/" + millis));
+        if (pkg != null) dated.setPackage(pkg);
+        dated.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        return dated;
     }
 
     private static boolean launchQuiet(Context ctx,

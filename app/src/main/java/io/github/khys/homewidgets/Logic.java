@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
 public final class Logic {
     private Logic() {}
 
-    public static final String APP_VERSION = "0.9";
+    public static final String APP_VERSION = "0.10";
 
     /** Top-bar height shared by every screen. */
     public static final int BAR_HEIGHT_DP = 48;
@@ -1090,26 +1090,100 @@ public final class Logic {
     }
 
     // ---- calendar day-tap target ----
+    // Per-instance choice, stored as one string: "auto"
+    // (the default, and what settings written before this
+    // choice existed resolve to), "default", or the
+    // package name of one chosen calendar app.
+    //
     // Lifebear does not handle the generic dated calendar
-    // intent, so it never appears in the app chooser; when
-    // it is installed the day tap addresses the dated
-    // intent to it directly. Without it, the generic dated
-    // intent (then a plain calendar-category launch) is
-    // used, so devices without Lifebear keep working.
+    // intent, so it never appears in the app chooser. In
+    // "auto" the day tap therefore addresses the dated
+    // intent to Lifebear directly when it is installed,
+    // and uses the generic dated intent otherwise.
+    // "default" always uses the generic dated intent (the
+    // device's default calendar app), even with Lifebear
+    // installed. A chosen package gets the dated intent
+    // addressed to it; when that app is gone the generic
+    // intent takes over. The chosen package name is user
+    // data: it stays on the device and never enters logs
+    // or diagnostic reports (only the choice kind does).
 
+    /** Stored choice: Lifebear if installed, else generic. */
+    public static final String CALENDAR_OPEN_AUTO = "auto";
+    /** Stored choice: always the generic dated intent. */
+    public static final String CALENDAR_OPEN_DEFAULT =
+            "default";
+    /** Choice kind: one chosen app (package stored). */
+    public static final String CALENDAR_OPEN_APP = "app";
     /** Day tap opens Lifebear at the tapped day. */
     public static final String CALENDAR_OPEN_LIFEBEAR =
             "lifebear";
     /** Day tap uses the generic dated calendar intent. */
     public static final String CALENDAR_OPEN_GENERIC =
             "generic";
+    /** Day tap opens the chosen app at the tapped day. */
+    public static final String CALENDAR_OPEN_CHOSEN =
+            "chosen";
 
-    /** Which app a calendar day tap opens, given whether
-     *  Lifebear is installed on the device. */
-    public static String calendarOpenTarget(
-            boolean lifebearInstalled) {
+    /** Stored choice cleaned for use: "auto" / "default"
+     *  pass through, a valid package name is a chosen
+     *  app, and anything else (missing, corrupt, written
+     *  by a newer version) falls back to "auto" so old
+     *  settings keep their previous behaviour. */
+    public static String normalizeCalendarOpenChoice(
+            String stored) {
+        if (CALENDAR_OPEN_DEFAULT.equals(stored)) {
+            return CALENDAR_OPEN_DEFAULT;
+        }
+        if (isValidPackageName(stored)) return stored;
+        return CALENDAR_OPEN_AUTO;
+    }
+
+    /** "auto" / "default" / "app" for a stored choice;
+     *  the only part of the choice that may be logged. */
+    public static String calendarOpenKind(String choice) {
+        String normalized =
+                normalizeCalendarOpenChoice(choice);
+        if (CALENDAR_OPEN_AUTO.equals(normalized)
+                || CALENDAR_OPEN_DEFAULT.equals(normalized)) {
+            return normalized;
+        }
+        return CALENDAR_OPEN_APP;
+    }
+
+    /** The chosen package, or null for auto/default. */
+    public static String calendarOpenPackage(
+            String choice) {
+        return CALENDAR_OPEN_APP.equals(
+                calendarOpenKind(choice))
+                ? normalizeCalendarOpenChoice(choice) : null;
+    }
+
+    /** Which app a calendar day tap opens, given the
+     *  stored choice and what is installed. A chosen app
+     *  that is no longer installed falls back to the
+     *  generic dated intent. */
+    public static String calendarOpenTarget(String choice,
+            boolean lifebearInstalled,
+            boolean chosenInstalled) {
+        String kind = calendarOpenKind(choice);
+        if (CALENDAR_OPEN_DEFAULT.equals(kind)) {
+            return CALENDAR_OPEN_GENERIC;
+        }
+        if (CALENDAR_OPEN_APP.equals(kind)) {
+            return chosenInstalled
+                    ? CALENDAR_OPEN_CHOSEN
+                    : CALENDAR_OPEN_GENERIC;
+        }
         return lifebearInstalled ? CALENDAR_OPEN_LIFEBEAR
                 : CALENDAR_OPEN_GENERIC;
+    }
+
+    /** Auto choice only, as before the choice existed. */
+    public static String calendarOpenTarget(
+            boolean lifebearInstalled) {
+        return calendarOpenTarget(CALENDAR_OPEN_AUTO,
+                lifebearInstalled, false);
     }
 
     // ---- calendar month widget ----
