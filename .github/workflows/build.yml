@@ -1,7 +1,7 @@
 # push / pull request: JVMテストと署名なし（デバッグ鍵）APKビルド。
 # workflow_dispatch（release_aab=true、既定）か v* タグ push:
 #   上記に加えて未署名の AAB（bundleRelease）を作り、
-#   アーティファクトとして保存する。Playへのアップロードはしない。
+#   下書きRelease（ci-latest）に添付する。Playへのアップロードはしない。
 # このリポジトリは public のため署名鍵を Actions Secrets に置かない
 # （署名分離）。未署名AABをVMで統一鍵署名してから Play へ出す。
 # 鍵の原本は Bitwarden signing プロジェクト（値はここに書かない）。
@@ -27,7 +27,7 @@ on:
         default: true
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -71,14 +71,22 @@ jobs:
         if: github.event_name != 'push' || startsWith(github.ref, 'refs/tags/')
         run: python3 tests/check-merged-permissions.py
 
-      - name: Upload debug APK
-        if: github.event_name != 'push' || startsWith(github.ref, 'refs/tags/')
-        uses: actions/upload-artifact@v7
-        with:
-          name: HomeWidgets-debug
-          path: app/build/outputs/apk/debug/*.apk
-          retention-days: 30
-
+      # 取得はRelease経由のみ（artifact zipは取得先ホストが毎回変わり
+      # 承認カードが出るため不使用）。ci-latestは下書きReleaseで非公開。
+      - name: Publish debug APK to ci-latest draft release
+        if: (github.event_name != 'push' || startsWith(github.ref, 'refs/tags/')) && (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/'))
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          SRC="$(ls app/build/outputs/apk/debug/*.apk)"
+          cp "$SRC" "$RUNNER_TEMP/HomeWidgets-debug.apk"
+          if ! gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' | grep -qx ci-latest; then
+            gh release create ci-latest --repo "$GITHUB_REPOSITORY" --draft \
+              --title "ci-latest" --notes "CI build assets for retrieval (draft; not a public release)" \
+              --target "$GITHUB_SHA" || true
+          fi
+          gh release upload ci-latest "$RUNNER_TEMP/HomeWidgets-debug.apk" --repo "$GITHUB_REPOSITORY" --clobber
+          sha256sum "$RUNNER_TEMP/HomeWidgets-debug.apk"
       - name: Build unsigned release AAB
         if: env.BUILD_AAB == 'true'
         run: gradle :app:bundleRelease --stacktrace
@@ -95,11 +103,19 @@ jobs:
           echo "unsigned AAB ready for VM signing: $AAB"
           sha256sum "$AAB"
 
-      - name: Upload unsigned release AAB
+      # 取得はRelease経由のみ（artifact zipは取得先ホストが毎回変わり
+      # 承認カードが出るため不使用）。ci-latestは下書きReleaseで非公開。
+      - name: Publish unsigned release AAB to ci-latest draft release
         if: env.BUILD_AAB == 'true'
-        uses: actions/upload-artifact@v7
-        with:
-          name: HomeWidgets-release-aab-unsigned
-          path: app/build/outputs/bundle/release/*.aab
-          retention-days: 30
-
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          SRC="$(ls app/build/outputs/bundle/release/*.aab)"
+          cp "$SRC" "$RUNNER_TEMP/HomeWidgets-unsigned.aab"
+          if ! gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' | grep -qx ci-latest; then
+            gh release create ci-latest --repo "$GITHUB_REPOSITORY" --draft \
+              --title "ci-latest" --notes "CI build assets for retrieval (draft; not a public release)" \
+              --target "$GITHUB_SHA" || true
+          fi
+          gh release upload ci-latest "$RUNNER_TEMP/HomeWidgets-unsigned.aab" --repo "$GITHUB_REPOSITORY" --clobber
+          sha256sum "$RUNNER_TEMP/HomeWidgets-unsigned.aab"
